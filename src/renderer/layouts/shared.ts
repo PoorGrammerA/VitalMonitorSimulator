@@ -1,0 +1,464 @@
+import {
+  AlarmLevel,
+  EvaluatedVitals,
+  MonitorSettings,
+  RHYTHM_CATALOG,
+} from '../../types/vital';
+import { MonitorTheme } from '../themes';
+
+export type WaveChannelKey = 'ecg' | 'abp' | 'spo2' | 'etco2' | 'resp';
+
+export interface ChannelBuffer {
+  data: Float32Array;
+  valid: Uint8Array;
+  cursor: number;
+}
+
+export interface BufferBundle {
+  ecg: ChannelBuffer;
+  abp: ChannelBuffer;
+  spo2: ChannelBuffer;
+  etco2: ChannelBuffer;
+  resp: ChannelBuffer;
+}
+
+export interface LayoutRenderArgs {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  vitals: EvaluatedVitals;
+  settings: MonitorSettings;
+  theme: MonitorTheme;
+  isKo: boolean;
+  buffers: BufferBundle;
+  heartBeatFlash: number;
+}
+
+export function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+export function formatClock(settings: MonitorSettings, elapsedSec: number): string {
+  if (settings.clockMode === 'realtime') {
+    const now = new Date();
+    return now.toTimeString().slice(0, 8);
+  }
+  const parts = settings.customClockStart.split(':').map((n) => parseInt(n, 10));
+  const h = Number.isFinite(parts[0]) ? parts[0] : 2;
+  const m = Number.isFinite(parts[1]) ? parts[1] : 14;
+  const s = Number.isFinite(parts[2]) ? parts[2] : 0;
+  const total = Math.floor(h * 3600 + m * 60 + s + elapsedSec) % 86400;
+  const hh = String(Math.floor(total / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+  const ss = String(total % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+export function formatDateStamp(style: 'nk' | 'siemens' | 'philips'): string {
+  const d = new Date();
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  if (style === 'nk') return `${mm}-${dd}-${yyyy}`;
+  if (style === 'siemens') return `${dd}-${months[d.getMonth()]}-${yyyy}`;
+  return `${dd} ${months[d.getMonth()]}`;
+}
+
+export function getActiveWaveChannels(
+  settings: MonitorSettings,
+  order: WaveChannelKey[] = ['ecg', 'abp', 'spo2', 'etco2', 'resp']
+): WaveChannelKey[] {
+  const list: WaveChannelKey[] = [];
+  for (const ch of order) {
+    if (settings.channels[ch]) list.push(ch);
+  }
+  if (list.length === 0) list.push('ecg');
+  return list;
+}
+
+export function drawAlarmLamp(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  lampH: number,
+  vitals: EvaluatedVitals,
+  theme: MonitorTheme
+): void {
+  const level = vitals.highestAlarmLevel;
+  if (level === 'NONE') {
+    ctx.fillStyle = '#0b1018';
+    ctx.fillRect(0, 0, width, lampH);
+    return;
+  }
+
+  const blinkHigh = Math.sin(vitals.timeSec * Math.PI * 4.5) > -0.15;
+  const blinkMed = Math.sin(vitals.timeSec * Math.PI * 2.0) > -0.25;
+
+  if (level === 'HIGH') {
+    ctx.fillStyle = blinkHigh ? theme.colors.alarmHighBg : '#450a0a';
+  } else if (level === 'MEDIUM') {
+    ctx.fillStyle = blinkMed ? theme.colors.alarmMedBg : '#422006';
+  } else {
+    ctx.fillStyle = theme.colors.alarmLowBg;
+  }
+  ctx.fillRect(0, 0, width, lampH);
+}
+
+export function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  theme: MonitorTheme,
+  scale: number
+): void {
+  const step = Math.round(40 * scale);
+  ctx.save();
+  ctx.strokeStyle = theme.gridColor;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = x; gx <= x + w; gx += step) {
+    ctx.moveTo(gx, y);
+    ctx.lineTo(gx, y + h);
+  }
+  for (let gy = y; gy <= y + h; gy += step) {
+    ctx.moveTo(x, gy);
+    ctx.lineTo(x + w, gy);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawCrtOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+): void {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  for (let sy = 0; sy < height; sy += 4) {
+    ctx.fillRect(0, sy, width, 1.5);
+  }
+  const grad = ctx.createRadialGradient(
+    width / 2,
+    height / 2,
+    width * 0.35,
+    width / 2,
+    height / 2,
+    width * 0.72
+  );
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.34)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+export interface TraceDrawOptions {
+  color: string;
+  lineWidth: number;
+  glow?: number;
+  fillEtco2Alpha?: number;
+  showLeadingDot?: boolean;
+  invertPleth?: boolean;
+  gapRatio?: number;
+}
+
+export function mapChannelValueToY(
+  channel: WaveChannelKey,
+  val: number,
+  top: number,
+  height: number,
+  invertPleth = false
+): number {
+  if (channel === 'ecg') {
+    const norm = (val + 0.9) / 2.7;
+    return top + height * (1 - Math.max(-0.12, Math.min(1.1, norm)));
+  }
+  if (channel === 'abp') {
+    const norm = val / 170;
+    return top + height * (1 - Math.max(0, Math.min(1.04, norm)));
+  }
+  if (channel === 'spo2') {
+    const clamped = Math.max(0, Math.min(1, val));
+    const v = invertPleth ? 1 - clamped : clamped;
+    return top + height * (1 - v);
+  }
+  if (channel === 'etco2') {
+    const norm = val / 55;
+    return top + height * (1 - Math.max(0, Math.min(1.04, norm)));
+  }
+  // resp (-1..+1)
+  const norm = (val + 1.1) / 2.2;
+  return top + height * (1 - Math.max(0, Math.min(1, norm)));
+}
+
+export function drawWaveformTrace(
+  ctx: CanvasRenderingContext2D,
+  channel: WaveChannelKey,
+  buf: ChannelBuffer,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vitals: EvaluatedVitals,
+  settings: MonitorSettings,
+  isKo: boolean,
+  scale: number,
+  opts: TraceDrawOptions
+): void {
+  ctx.save();
+
+  // ECG Lead Off technical dashed line
+  if (channel === 'ecg' && vitals.artifacts.ecgLeadOff) {
+    const midY = y + h * 0.55;
+    ctx.strokeStyle = opts.color;
+    ctx.lineWidth = Math.max(2, 2.4 * scale);
+    ctx.setLineDash([12 * scale, 10 * scale]);
+    ctx.beginPath();
+    ctx.moveTo(x, midY);
+    ctx.lineTo(x + w, midY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#22d3ee';
+    ctx.font = `800 ${Math.round(21 * scale)}px "Inter", "Noto Sans KR", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      isKo ? '--- ECG 전극 탈락 (LEADS OFF) ---' : '--- ECG LEADS OFF ---',
+      x + w / 2,
+      midY - 22 * scale
+    );
+    ctx.restore();
+    return;
+  }
+
+  const len = buf.data.length;
+  const gapRatio = opts.gapRatio ?? 0.032;
+  const mapY = (v: number) => mapChannelValueToY(channel, v, y, h, opts.invertPleth);
+
+  ctx.strokeStyle = opts.color;
+  ctx.lineWidth = Math.max(1.2, opts.lineWidth);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (opts.glow && opts.glow > 0) {
+    ctx.shadowColor = opts.color;
+    ctx.shadowBlur = opts.glow;
+  }
+
+  if (settings.sweepMode === 'erase') {
+    const gapSamples = Math.max(14, Math.round(len * gapRatio));
+    const head = buf.cursor;
+
+    ctx.beginPath();
+    let drawing = false;
+    for (let i = 0; i < len; i++) {
+      const distAhead = (i - head + len) % len;
+      if (distAhead < gapSamples || buf.valid[i] === 0) {
+        drawing = false;
+        continue;
+      }
+      const px = x + (i / (len - 1)) * w;
+      const py = mapY(buf.data[i]);
+      if (!drawing) {
+        ctx.moveTo(px, py);
+        drawing = true;
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+
+    if (opts.showLeadingDot !== false) {
+      const prevIdx = (head - 1 + len) % len;
+      if (buf.valid[prevIdx]) {
+        const hx = x + (prevIdx / (len - 1)) * w;
+        const hy = mapY(buf.data[prevIdx]);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(hx, hy, Math.max(2.2, 3.2 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    ctx.beginPath();
+    let drawing = false;
+    for (let i = 0; i < len; i++) {
+      const idx = (buf.cursor + i) % len;
+      if (buf.valid[idx] === 0) {
+        drawing = false;
+        continue;
+      }
+      const px = x + (i / (len - 1)) * w;
+      const py = mapY(buf.data[idx]);
+      if (!drawing) {
+        ctx.moveTo(px, py);
+        drawing = true;
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+  }
+
+  // Optional EtCO2 fill under capnogram
+  if (channel === 'etco2' && vitals.etco2 > 0 && (opts.fillEtco2Alpha ?? 0) > 0) {
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = opts.color;
+    ctx.globalAlpha = opts.fillEtco2Alpha ?? 0.14;
+    const baseY = mapY(0);
+    const gapSamples =
+      settings.sweepMode === 'erase' ? Math.max(14, Math.round(len * gapRatio)) : 0;
+    const head = buf.cursor;
+
+    for (let i = 0; i < len - 1; i += 2) {
+      const idx = settings.sweepMode === 'erase' ? i : (head + i) % len;
+      if (settings.sweepMode === 'erase' && (i - head + len) % len < gapSamples) {
+        continue;
+      }
+      if (!buf.valid[idx] || buf.data[idx] <= 0.5) continue;
+      const px = x + (i / (len - 1)) * w;
+      const py = mapY(buf.data[idx]);
+      ctx.fillRect(px, py, Math.max(1.5, (w / len) * 2.2), baseY - py);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Per-parameter alarm priority (used heavily by Siemens SC 7000 full-box inversion
+ * and Philips/GE/Nihon Kohden parameter-level visual cues).
+ */
+export function getParameterAlarmLevel(
+  param: 'ecg' | 'abp' | 'spo2' | 'etco2' | 'resp' | 'nibp' | 'temp',
+  vitals: EvaluatedVitals
+): AlarmLevel {
+  const rInfo = RHYTHM_CATALOG[vitals.rhythm];
+  if (param === 'ecg') {
+    if (vitals.artifacts.ecgLeadOff) return 'LOW';
+    if (
+      vitals.rhythm === 'ASYSTOLE' ||
+      vitals.rhythm === 'VFIB' ||
+      vitals.rhythm === 'PEA' ||
+      vitals.rhythm === 'VTACH' ||
+      vitals.pulseless
+    ) {
+      return 'HIGH';
+    }
+    if (vitals.displayHr !== null && (vitals.displayHr >= 140 || vitals.displayHr <= 42)) {
+      return 'HIGH';
+    }
+    if (
+      vitals.displayHr !== null &&
+      (vitals.displayHr > 120 || vitals.displayHr < 50)
+    ) {
+      return 'MEDIUM';
+    }
+    if (vitals.rhythm === 'STEMI' || vitals.rhythm === 'SVT' || vitals.rhythm === 'AFIB') {
+      return 'MEDIUM';
+    }
+    return 'NONE';
+  }
+  if (param === 'spo2') {
+    if (vitals.artifacts.spo2SensorOff) return 'LOW';
+    if (vitals.displaySpo2 === null) return vitals.pulseless ? 'HIGH' : 'LOW';
+    if (vitals.displaySpo2 < 85) return 'HIGH';
+    if (vitals.displaySpo2 < 92) return 'MEDIUM';
+    return 'NONE';
+  }
+  if (param === 'abp') {
+    if (!vitals.displayAbp) return vitals.pulseless ? 'HIGH' : 'NONE';
+    if (vitals.abpSys < 75 || vitals.abpSys > 190) return 'HIGH';
+    if (vitals.abpSys < 90 || vitals.abpSys > 160) return 'MEDIUM';
+    return 'NONE';
+  }
+  if (param === 'nibp') {
+    if (vitals.nibpSys <= 0) return 'NONE';
+    if (vitals.nibpSys < 75 || vitals.nibpSys > 190) return 'HIGH';
+    if (vitals.nibpSys < 90 || vitals.nibpSys > 160) return 'MEDIUM';
+    return 'NONE';
+  }
+  if (param === 'resp') {
+    if (vitals.displayRr === null) return 'NONE';
+    if (vitals.displayRr === 0) return 'HIGH';
+    if (vitals.displayRr < 8 || vitals.displayRr > 28) return 'MEDIUM';
+    return 'NONE';
+  }
+  if (param === 'etco2') {
+    if (vitals.displayEtco2 === null) return 'NONE';
+    if (vitals.displayEtco2 < 15 || vitals.displayEtco2 > 55) return 'HIGH';
+    if (vitals.displayEtco2 < 30 || vitals.displayEtco2 > 45) return 'MEDIUM';
+    return 'NONE';
+  }
+  if (param === 'temp') {
+    if (vitals.temp >= 39.0 || vitals.temp <= 34.5) return 'MEDIUM';
+    return 'NONE';
+  }
+  void rInfo;
+  return 'NONE';
+}
+
+export function drawPerfusionBars(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+  perfusionIndex: number,
+  sensorOff: boolean,
+  scale: number,
+  count = 5
+): void {
+  const active = sensorOff ? 0 : Math.round(perfusionIndex * count);
+  ctx.save();
+  for (let b = 0; b < count; b++) {
+    const bh = Math.round((7 + b * 4) * scale);
+    ctx.fillStyle = b < active ? color : 'rgba(255,255,255,0.14)';
+    ctx.fillRect(
+      x + b * Math.round(8 * scale),
+      y - bh,
+      Math.round(5.5 * scale),
+      bh
+    );
+  }
+  ctx.restore();
+}
+
+export function drawBatteryIcon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  pct: number,
+  strokeColor: string,
+  fillColor: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(1.2, h * 0.1);
+  ctx.strokeRect(x, y, w - h * 0.18, h);
+  ctx.fillStyle = strokeColor;
+  ctx.fillRect(x + w - h * 0.18, y + h * 0.28, h * 0.18, h * 0.44);
+  const innerW = (w - h * 0.18 - h * 0.24) * Math.max(0, Math.min(1, pct));
+  ctx.fillStyle = fillColor;
+  ctx.fillRect(x + h * 0.12, y + h * 0.14, innerW, h - h * 0.28);
+  ctx.restore();
+}

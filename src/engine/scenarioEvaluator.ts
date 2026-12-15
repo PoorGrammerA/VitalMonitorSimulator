@@ -1,0 +1,530 @@
+import {
+  ActiveAlarm,
+  AlarmLevel,
+  EvaluatedVitals,
+  RHYTHM_CATALOG,
+  Scenario,
+  ScenarioStage,
+  getScenarioDuration,
+} from '../types/vital';
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * clamp(t, 0, 1);
+}
+
+function smoothstep(t: number): number {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+const ALARM_RANK: Record<AlarmLevel, number> = {
+  NONE: 0,
+  LOW: 1,
+  MEDIUM: 2,
+  HIGH: 3,
+};
+
+/**
+ * Post-defibrillation myocardial stunning / ECG amplifier recovery pause (~1.9s)
+ * before the first organized QRS beat appears (~2.0s after shock delivery).
+ */
+export const POST_SHOCK_PAUSE_SEC = 1.9;
+
+export interface StageSpan {
+  stage: ScenarioStage;
+  index: number;
+  startSec: number;
+  endSec: number;
+}
+
+export function getStageSpans(scenario: Scenario): StageSpan[] {
+  const spans: StageSpan[] = [];
+  let cursor = 0;
+  for (let i = 0; i < scenario.stages.length; i++) {
+    const stage = scenario.stages[i];
+    const dur = Math.max(1, stage.durationSec);
+    spans.push({
+      stage,
+      index: i,
+      startSec: cursor,
+      endSec: cursor + dur,
+    });
+    cursor += dur;
+  }
+  return spans;
+}
+
+export function evaluateScenarioAtTime(
+  scenario: Scenario,
+  rawTimeSec: number
+): EvaluatedVitals {
+  const totalDuration = Math.max(1, getScenarioDuration(scenario));
+  const timeSec = clamp(rawTimeSec, 0, totalDuration);
+  const spans = getStageSpans(scenario);
+
+  let activeSpan = spans[spans.length - 1];
+  for (const span of spans) {
+    if (timeSec < span.endSec || span.index === spans.length - 1) {
+      activeSpan = span;
+      break;
+    }
+  }
+
+  const stage = activeSpan.stage;
+  const prevStage = activeSpan.index > 0 ? spans[activeSpan.index - 1].stage : stage;
+  const stageElapsedSec = Math.max(0, timeSec - activeSpan.startSec);
+
+  // First scan discrete events up to timeSec so shock timing can accurately drive
+  // the ~2s post-shock electrical stunning pause and hemodynamic recovery ramp.
+  let shockElapsedSec: number | null = null;
+  let shockEnergyJ: number | null = null;
+  let chargingProgress: number | null = null;
+  let chargingEnergyJ: number | null = null;
+  let activeEventBanner: { labelKo: string; labelEn: string } | null = null;
+
+  // NIBP state: holds last completed NIBP value, updates after NIBP_MEASURE event finishes
+  let nibpSys = spans[0].stage.vitals.nibpSys;
+  let nibpDia = spans[0].stage.vitals.nibpDia;
+  let nibpLastTimestampSec = 0;
+  let nibpMeasuring = false;
+  let nibpCuffPressure = 0;
+
+  for (const span of spans) {
+    if (span.startSec > timeSec) break;
+
+    const hasExplicitNibp = span.stage.events.some((e) => e.type === 'NIBP_MEASURE');
+    if (!hasExplicitNibp && span.index <= activeSpan.index && span.index > 0) {
+      if (span.index < activeSpan.index || stageElapsedSec >= span.stage.transitionSec) {
+        if (span.stage.vitals.nibpSys > 0) {
+          nibpSys = span.stage.vitals.nibpSys;
+          nibpDia = span.stage.vitals.nibpDia;
+        }
+      }
+    }
+
+    for (const ev of span.stage.events) {
+      const evAbs = span.startSec + ev.offsetSec;
+      const since = timeSec - evAbs;
+      if (since < 0) continue;
+
+      if (ev.type === 'DEFIB_CHARGE') {
+        const chargeDur = 3.5;
+        if (since <= chargeDur) {
+          chargingProgress = clamp(since / chargeDur, 0, 1);
+          chargingEnergyJ = ev.energyJ ?? 200;
+          activeEventBanner = { labelKo: ev.labelKo, labelEn: ev.labelEn };
+        }
+      } else if (ev.type === 'DEFIB_SHOCK') {
+        if (since <= 4.5) {
+          if (shockElapsedSec === null || since < shockElapsedSec) {
+            shockElapsedSec = since;
+            shockEnergyJ = ev.energyJ ?? 200;
+          }
+        }
+        if (since <= 3.5) {
+          activeEventBanner = { labelKo: ev.labelKo, labelEn: ev.labelEn };
+        }
+      } else if (ev.type === 'NIBP_MEASURE') {
+        const measureDur = 6.5;
+        if (since <= measureDur) {
+          nibpMeasuring = true;
+          const peakPressure = Math.max(150, span.stage.vitals.nibpSys + 32);
+          if (since < 2.2) {
+            nibpCuffPressure = Math.round(lerp(0, peakPressure, since / 2.2));
+          } else {
+            nibpCuffPressure = Math.round(
+              lerp(peakPressure, 18, (since - 2.2) / (measureDur - 2.2))
+            );
+          }
+        } else {
+          nibpSys = span.stage.vitals.nibpSys;
+          nibpDia = span.stage.vitals.nibpDia;
+          nibpLastTimestampSec = evAbs + measureDur;
+        }
+      } else if (
+        ev.type === 'MEDICATION' ||
+        ev.type === 'OXYGEN' ||
+        ev.type === 'INTUBATION'
+      ) {
+        if (since <= 4.2) {
+          activeEventBanner = { labelKo: ev.labelKo, labelEn: ev.labelEn };
+        }
+      }
+    }
+  }
+
+  // If this stage transitions rhythm via a DEFIB_SHOCK event at offsetSec > 0,
+  // hold the previous arrest rhythm (with hands-off "Clear!" flatline ABP/Pleth)
+  // right up until the shock discharges, then observe a ~1.9s post-shock stunning
+  // pause before organized beats & arterial pulse pressure ramp back up.
+  const stageShockEvents = stage.events
+    .filter((e) => e.type === 'DEFIB_SHOCK')
+    .sort((a, b) => a.offsetSec - b.offsetSec);
+  const conversionShock =
+    activeSpan.index > 0 &&
+    stageShockEvents.length > 0 &&
+    stageShockEvents[0].offsetSec > 0 &&
+    stage.vitals.rhythm !== prevStage.vitals.rhythm
+      ? stageShockEvents[0]
+      : null;
+
+  const inPreShockWindow =
+    conversionShock !== null && stageElapsedSec < conversionShock.offsetSec;
+  const inPostShockPause =
+    shockElapsedSec !== null && shockElapsedSec < POST_SHOCK_PAUSE_SEC;
+
+  const effectiveElapsedSec =
+    conversionShock !== null
+      ? Math.max(
+          0,
+          stageElapsedSec - conversionShock.offsetSec - POST_SHOCK_PAUSE_SEC
+        )
+      : stageElapsedSec;
+
+  const transitionSec = Math.max(0.1, stage.transitionSec);
+  const rawProgress =
+    inPreShockWindow || inPostShockPause
+      ? 0
+      : clamp(effectiveElapsedSec / transitionSec, 0, 1);
+  const ease = smoothstep(rawProgress);
+
+  const prevRhythmInfo = RHYTHM_CATALOG[prevStage.vitals.rhythm];
+  const prevPulseless = Boolean(
+    prevStage.vitals.pulseless ?? prevRhythmInfo.pulseless
+  );
+
+  const rhythm = inPreShockWindow
+    ? prevStage.vitals.rhythm
+    : stage.vitals.rhythm;
+  const rhythmInfo = RHYTHM_CATALOG[rhythm];
+  const stagePulseless = Boolean(stage.vitals.pulseless ?? rhythmInfo.pulseless);
+  const isPulseless = inPreShockWindow
+    ? prevPulseless
+    : inPostShockPause
+      ? true
+      : stagePulseless;
+
+  // Baseline vitals at the start of the post-shock/stage transition:
+  // during hands-off "Clear!" pause before a shock, pulseless ABP/Pleth collapse to flat baseline
+  const startVitals =
+    conversionShock !== null && prevPulseless
+      ? {
+          ...prevStage.vitals,
+          abpSys: 18,
+          abpDia: 14,
+          perfusionIndex: 0,
+        }
+      : prevStage.vitals;
+
+  // Physiological coupling speeds:
+  // - Cardiac arrest causes arterial blood pressure to collapse rapidly (~1.2s)
+  // - SpO2 lags behind arrest because of residual arterial oxygen (~2.2x slower transition)
+  const bpEase =
+    inPreShockWindow || inPostShockPause
+      ? 0
+      : isPulseless && !prevPulseless
+        ? smoothstep(
+            clamp(effectiveElapsedSec / Math.min(1.4, transitionSec), 0, 1)
+          )
+        : ease;
+  const spo2Ease =
+    inPreShockWindow || inPostShockPause
+      ? 0
+      : stage.vitals.spo2 < startVitals.spo2
+        ? smoothstep(
+            clamp(effectiveElapsedSec / Math.max(transitionSec * 1.8, 3.5), 0, 1)
+          )
+        : ease;
+
+  // Deterministic subtle natural biological drift so numbers feel alive
+  const microHr = Math.sin(timeSec * 0.7) * 1.2 + Math.cos(timeSec * 1.3) * 0.6;
+  const microBp = Math.sin(timeSec * 0.5 + 1.1) * 1.5;
+  const microRr = Math.sin(timeSec * 0.35 + 0.4) * 0.6;
+
+  const hrRaw = inPreShockWindow
+    ? startVitals.hr
+    : startVitals.hr === 0 && stage.vitals.hr > 0
+      ? stage.vitals.hr
+      : lerp(startVitals.hr, stage.vitals.hr, ease);
+  const hr =
+    rhythm === 'VFIB' || rhythm === 'ASYSTOLE'
+      ? 0
+      : Math.max(0, Math.round(hrRaw + (hrRaw > 0 ? microHr : 0)));
+
+  const spo2Raw = lerp(startVitals.spo2, stage.vitals.spo2, spo2Ease);
+  const spo2 = clamp(Math.round(spo2Raw), 0, 100);
+
+  const abpSysRaw = lerp(startVitals.abpSys, stage.vitals.abpSys, bpEase);
+  const abpDiaRaw = lerp(startVitals.abpDia, stage.vitals.abpDia, bpEase);
+  const abpSys = Math.max(
+    0,
+    Math.round(abpSysRaw + (abpSysRaw > 30 ? microBp : 0))
+  );
+  const abpDia = Math.max(
+    0,
+    Math.round(Math.min(abpSys, abpDiaRaw + (abpDiaRaw > 20 ? microBp * 0.6 : 0)))
+  );
+  const abpMap = Math.round((abpSys + 2 * abpDia) / 3);
+
+  const rrRaw = lerp(startVitals.rr, stage.vitals.rr, ease);
+  const rr = rrRaw <= 0.5 ? 0 : Math.max(0, Math.round(rrRaw + microRr));
+
+  const etco2Raw = lerp(startVitals.etco2, stage.vitals.etco2, ease);
+  const etco2 = clamp(Math.round(etco2Raw), 0, 99);
+
+  const temp = Number(
+    lerp(startVitals.temp, stage.vitals.temp, ease).toFixed(1)
+  );
+  const stElevation = lerp(
+    startVitals.stElevation,
+    stage.vitals.stElevation,
+    ease
+  );
+  const perfusionIndex = clamp(
+    lerp(startVitals.perfusionIndex, stage.vitals.perfusionIndex, bpEase),
+    0,
+    1
+  );
+
+  // If complete arrest with 0 NIBP target at final stage
+  if (stage.vitals.nibpSys === 0 && stageElapsedSec >= transitionSec) {
+    nibpSys = 0;
+    nibpDia = 0;
+  }
+
+  const nibpMap = nibpSys > 0 ? Math.round((nibpSys + 2 * nibpDia) / 3) : 0;
+
+  // Hands must be off the chest ("Clear!") right before shock and during the ~1.9s post-shock stunning/rhythm check
+  const handsOffForShock = inPreShockWindow || inPostShockPause;
+  const artifacts = handsOffForShock
+    ? { ...stage.artifacts, cprActive: false }
+    : stage.artifacts;
+
+  // Display validity (null renders as '---' on monitor)
+  // HR remains '---' across the ~1.9s post-shock pause plus ~0.65s first-beat R-R acquisition
+  const shockReacquiring =
+    shockElapsedSec !== null && shockElapsedSec < POST_SHOCK_PAUSE_SEC + 0.65;
+  const displayHr =
+    artifacts.ecgLeadOff ||
+    rhythm === 'VFIB' ||
+    rhythm === 'ASYSTOLE' ||
+    shockReacquiring
+      ? null
+      : hr;
+  const displaySpo2 =
+    artifacts.spo2SensorOff ||
+    spo2 <= 0 ||
+    (isPulseless && !artifacts.cprActive && stageElapsedSec > 6)
+      ? null
+      : spo2;
+  const displayAbp = abpSys > 8 || artifacts.cprActive;
+  const displayRr = artifacts.ecgLeadOff && rr > 0 ? rr : rr;
+  const displayEtco2 = etco2 > 0 ? etco2 : null;
+
+  // Evaluate IEC 60601-1-8 Alarms
+  const alarms: ActiveAlarm[] = [];
+
+  if (stage.alarmOverride) {
+    if (stage.alarmOverride.level !== 'NONE') {
+      alarms.push({
+        level: stage.alarmOverride.level,
+        category: 'physiological',
+        messageEn: stage.alarmOverride.messageEn,
+        messageKo: stage.alarmOverride.messageKo,
+      });
+    }
+  } else {
+    // Physiological high-priority alarms
+    if (rhythm === 'ASYSTOLE' && !artifacts.ecgLeadOff) {
+      alarms.push({
+        level: 'HIGH',
+        category: 'physiological',
+        messageEn: '*** ASYSTOLE',
+        messageKo: '*** 무수축 (심정지)',
+      });
+    } else if (rhythm === 'VFIB' && !artifacts.ecgLeadOff) {
+      alarms.push({
+        level: 'HIGH',
+        category: 'physiological',
+        messageEn: '*** V-FIB / V-TACH',
+        messageKo: '*** 심실세동 (V-FIB)',
+      });
+    } else if (rhythm === 'VTACH' && !artifacts.ecgLeadOff) {
+      alarms.push({
+        level: 'HIGH',
+        category: 'physiological',
+        messageEn: '*** V-TACH',
+        messageKo: '*** 심실빈맥 (V-TACH)',
+      });
+    } else if (rhythm === 'PEA' && !artifacts.ecgLeadOff) {
+      alarms.push({
+        level: 'HIGH',
+        category: 'physiological',
+        messageEn: '*** PULSELESS / ABP LOW',
+        messageKo: '*** 무맥성 전기활동 (PEA)',
+      });
+    }
+
+    if (displaySpo2 !== null && displaySpo2 < 85) {
+      alarms.push({
+        level: 'HIGH',
+        category: 'physiological',
+        messageEn: `*** SpO2 DESAT (${displaySpo2}%)`,
+        messageKo: `*** 심각한 저산소증 (${displaySpo2}%)`,
+      });
+    } else if (displaySpo2 !== null && displaySpo2 < 92) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: `** SpO2 LOW (${displaySpo2}%)`,
+        messageKo: `** 산소포화도 저하 (${displaySpo2}%)`,
+      });
+    }
+
+    if (!isPulseless && displayHr !== null) {
+      if (displayHr > 165) {
+        alarms.push({
+          level: 'HIGH',
+          category: 'physiological',
+          messageEn: `*** EXTREME TACHY (${displayHr})`,
+          messageKo: `*** 극심한 빈맥 (${displayHr} bpm)`,
+        });
+      } else if (displayHr < 40) {
+        alarms.push({
+          level: 'HIGH',
+          category: 'physiological',
+          messageEn: `*** EXTREME BRADY (${displayHr})`,
+          messageKo: `*** 극심한 서맥 (${displayHr} bpm)`,
+        });
+      } else if (displayHr > 120) {
+        alarms.push({
+          level: 'MEDIUM',
+          category: 'physiological',
+          messageEn: `** HR HIGH (${displayHr})`,
+          messageKo: `** 빈맥 경고 (${displayHr} bpm)`,
+        });
+      } else if (displayHr < 50) {
+        alarms.push({
+          level: 'MEDIUM',
+          category: 'physiological',
+          messageEn: `** HR LOW (${displayHr})`,
+          messageKo: `** 서맥 경고 (${displayHr} bpm)`,
+        });
+      }
+    }
+
+    if (!isPulseless && abpSys > 0) {
+      if (abpSys < 75 || abpMap < 55) {
+        alarms.push({
+          level: 'HIGH',
+          category: 'physiological',
+          messageEn: `*** ABP LOW (${abpSys}/${abpDia})`,
+          messageKo: `*** 중증 저혈압 (${abpSys}/${abpDia})`,
+        });
+      } else if (abpSys < 90) {
+        alarms.push({
+          level: 'MEDIUM',
+          category: 'physiological',
+          messageEn: `** ABP LOW (${abpSys}/${abpDia})`,
+          messageKo: `** 혈압 저하 (${abpSys}/${abpDia})`,
+        });
+      } else if (abpSys > 165) {
+        alarms.push({
+          level: 'MEDIUM',
+          category: 'physiological',
+          messageEn: `** ABP HIGH (${abpSys}/${abpDia})`,
+          messageKo: `** 고혈압 경고 (${abpSys}/${abpDia})`,
+        });
+      }
+    }
+
+    if (!isPulseless && rr === 0) {
+      alarms.push({
+        level: 'HIGH',
+        category: 'physiological',
+        messageEn: '*** APNEA',
+        messageKo: '*** 무호흡 (APNEA)',
+      });
+    } else if (rr > 28) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: `** RR HIGH (${rr})`,
+        messageKo: `** 빈호흡 (${rr} /min)`,
+      });
+    }
+
+    if (rhythm === 'STEMI' && alarms.length === 0) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: '** ST ELEVATION',
+        messageKo: '** ST 분절 상승 (심근허혈)',
+      });
+    }
+  }
+
+  // Technical alarms (Low priority, cyan)
+  if (artifacts.ecgLeadOff) {
+    alarms.push({
+      level: 'LOW',
+      category: 'technical',
+      messageEn: 'ECG LEADS OFF',
+      messageKo: 'ECG 전극 탈락 (LEAD OFF)',
+    });
+  }
+  if (artifacts.spo2SensorOff) {
+    alarms.push({
+      level: 'LOW',
+      category: 'technical',
+      messageEn: 'SpO2 SENSOR OFF',
+      messageKo: 'SpO2 센서 탈락',
+    });
+  }
+
+  alarms.sort((a, b) => ALARM_RANK[b.level] - ALARM_RANK[a.level]);
+  const highestAlarmLevel: AlarmLevel =
+    alarms.length > 0 ? alarms[0].level : 'NONE';
+
+  return {
+    timeSec,
+    stageIndex: activeSpan.index,
+    stageElapsedSec,
+    stage,
+    rhythm,
+    hr,
+    displayHr,
+    spo2,
+    displaySpo2,
+    abpSys,
+    abpDia,
+    abpMap,
+    displayAbp,
+    nibpSys,
+    nibpDia,
+    nibpMap,
+    nibpMeasuring,
+    nibpCuffPressure,
+    nibpLastTimestampSec,
+    rr,
+    displayRr,
+    etco2,
+    displayEtco2,
+    temp,
+    stElevation,
+    perfusionIndex,
+    pulseless: isPulseless,
+    artifacts,
+    shockElapsedSec,
+    shockEnergyJ,
+    chargingProgress,
+    chargingEnergyJ,
+    activeEventBanner,
+    alarms,
+    highestAlarmLevel,
+  };
+}
