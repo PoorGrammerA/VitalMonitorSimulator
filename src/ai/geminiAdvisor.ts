@@ -8,6 +8,7 @@ import {
   Scenario,
   ScenarioStage,
 } from '../types/vital';
+import type { UiLocale } from '../i18n/translations';
 
 export interface AdvisorChatMessage {
   id: string;
@@ -32,7 +33,15 @@ export interface AdvisorResponse {
 export interface GeminiModelOption {
   id: string;
   label: string;
+  labelEn: string;
   tier: 'free' | 'paid';
+}
+
+export function getGeminiModelLabel(
+  option: GeminiModelOption,
+  locale: UiLocale
+): string {
+  return locale === 'en' ? option.labelEn : option.label;
 }
 
 export type AiProviderId = 'gemini' | 'ollama' | 'openai_compat';
@@ -64,36 +73,43 @@ export const GEMINI_MODELS: GeminiModelOption[] = [
   {
     id: 'gemini-4-hydrogen',
     label: 'Gemini 4 Hydrogen (무료 · 5 RPM / 20 RPD · 최신 권장)',
+    labelEn: 'Gemini 4 Hydrogen (Free · 5 RPM / 20 RPD · Recommended)',
     tier: 'free',
   },
   {
     id: 'gemini-3.8-flash',
     label: 'Gemini 3.8 Flash (무료 · 5 RPM / 20 RPD)',
+    labelEn: 'Gemini 3.8 Flash (Free · 5 RPM / 20 RPD)',
     tier: 'free',
   },
   {
     id: 'gemini-3.6-flash',
     label: 'Gemini 3.6 Flash (무료 · 5 RPM / 20 RPD)',
+    labelEn: 'Gemini 3.6 Flash (Free · 5 RPM / 20 RPD)',
     tier: 'free',
   },
   {
     id: 'gemini-3.5-flash-lite',
     label: 'Gemini 3.5 Flash Lite (무료 · 15 RPM / 500 RPD · 넉넉한 한도)',
+    labelEn: 'Gemini 3.5 Flash Lite (Free · 15 RPM / 500 RPD · High Quota)',
     tier: 'free',
   },
   {
     id: 'gemini-3.1-flash-lite',
     label: 'Gemini 3.1 Flash Lite (무료 · 15 RPM / 500 RPD)',
+    labelEn: 'Gemini 3.1 Flash Lite (Free · 15 RPM / 500 RPD)',
     tier: 'free',
   },
   {
     id: 'gemini-3-flash-preview',
     label: 'Gemini 3 Flash (무료 · 5 RPM / 20 RPD)',
+    labelEn: 'Gemini 3 Flash (Free · 5 RPM / 20 RPD)',
     tier: 'free',
   },
   {
     id: 'gemini-2.5-flash-lite',
     label: 'Gemini 2.5 Flash Lite (무료 · 10 RPM / 20 RPD)',
+    labelEn: 'Gemini 2.5 Flash Lite (Free · 10 RPM / 20 RPD)',
     tier: 'free',
   },
 
@@ -101,21 +117,25 @@ export const GEMINI_MODELS: GeminiModelOption[] = [
   {
     id: 'gemini-4-neon',
     label: 'Gemini 4 Neon (유료 · 고성능 균형)',
+    labelEn: 'Gemini 4 Neon (Paid · Balanced Pro)',
     tier: 'paid',
   },
   {
     id: 'gemini-4-carbon',
     label: 'Gemini 4 Carbon (유료 · 최상위 추론)',
+    labelEn: 'Gemini 4 Carbon (Paid · Flagship Reasoning)',
     tier: 'paid',
   },
   {
     id: 'gemini-4-argon',
     label: 'Gemini 4 Argon (유료 · 심층 추론)',
+    labelEn: 'Gemini 4 Argon (Paid · Deep Reasoning)',
     tier: 'paid',
   },
   {
     id: 'gemini-3.1-pro-preview',
     label: 'Gemini 3.1 Pro (유료 · 정밀 추론)',
+    labelEn: 'Gemini 3.1 Pro (Paid · Precision Reasoning)',
     tier: 'paid',
   },
 ];
@@ -230,6 +250,121 @@ DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN(마스크/비강 산
 
 참고: mode가 "question"일 때는 "scenario" 필드를 생략하거나 null로 두고, mode가 "scenario"일 때는 stages를 3~7개 구간으로 충실하게 채워주세요.`;
 
+const SYSTEM_PROMPT_EN = `You are a board-certified emergency medicine physician and medical drama technical consultant (VitalStage AI).
+When a user describes a TV/film scene or asks to audit/revise an existing scenario, you provide a 100% clinically accurate vital-signs monitor timeline scenario and production cue sheet in strict JSON.
+Respond and write all scenario text (replyText, medicalAdvisory, quickOptions, titles, synopsis, clinicalNote, actorCue, directorNotes, glossary) in natural, professional English.
+
+[Core Clinical Accuracy Rules — Strictly Required]
+1. Non-shockable arrest rhythms: Asystole (ASYSTOLE) and Pulseless Electrical Activity (PEA) are NEVER shockable (DEFIB_SHOCK). If a user requests shocking a flatline to revive a patient, kindly explain why in medicalAdvisory and offer switching to Ventricular Fibrillation (VFIB) or pulseless V-Tach (VTACH) for a shock-resuscitation arc, or Asystole + CPR + epinephrine for a tragic non-shockable arc.
+2. Cardiac arrest hemodynamics: In VFIB, ASYSTOLE, PEA, or pulseless VTACH, set pulseless: true and collapse arterial pressure (abpSys <= 22, abpDia <= 16) and perfusionIndex: 0. Only while active chest compressions run (cprActive: true) may ABP rise to ~50–70 / 18–28 and EtCO2 to 15–22 mmHg.
+3. ST-segment elevation (stElevation):
+   - Only set stElevation to 0.3–0.5 mV when rhythm is "STEMI".
+   - For non-STEMI rhythms (NSR, SINUS_TACHY, PEA, AFIB, SVT, etc.), keep stElevation at 0! (Even in pericarditis/tamponade, cap below 0.1–0.15 mV; never set 0.5–0.6.)
+4. Physiological transition speeds (transitionSec):
+   - For recovery stages (ROSC, pericardiocentesis relief, transfusion response), never use an instant 0.2s jump — use 3–6s so BP and SpO2 climb smoothly.
+   - Immediately post-ROSC, modest hypotension (90–110 / 55–70), sinus tachycardia (SINUS_TACHY, 100–120 bpm), and an EtCO2 rebound (40–46 mmHg) are far more authentic than an instant 120/80 at 70 bpm.
+5. Practical equipment, setting & dialogue accuracy:
+   - Never give conscious commands ("hold your breath") to an unconscious, PEA, or cardiac arrest patient.
+   - For smartwatch scenes, set recommendedProfile to "smartwatch" and note the watch must remain worn on the patient's wrist (EtCO2 and invasive ABP are unavailable on smartwatches).
+   - For invasive procedures such as in-flight pericardiocentesis, standard short syringes cannot reach the pericardial sac — specify a long large-bore 16–18G IV catheter from the aircraft Emergency Medical Kit (EMK) connected to a syringe via subxiphoid approach.
+   - Only include events[].energyJ on DEFIB_CHARGE and DEFIB_SHOCK events (never on MEDICATION/OXYGEN/INTUBATION/NIBP_MEASURE).
+   - When defibrillation converts a rhythm (e.g., VFIB -> SINUS_TACHY, VTACH -> ASYSTOLE), place DEFIB_SHOCK near the start of the post-shock stage (offsetSec: 1.5–2.5s). The engine automatically holds the prior arrest rhythm hands-off ("Clear!") until the shock spike, followed by a realistic ~2s post-shock stunning pause.
+   - In hemorrhagic shock, blood pressure drops while heart rate spikes (compensatory tachycardia) and perfusionIndex falls.
+
+[Conversation Flow by Mode]
+- [New Scenario Interview (create)]:
+  - Do NOT prematurely output mode: "scenario" before the user confirms! Always consult first with mode: "question".
+  - Turn 1–2 consultation: Ask 1–2 concise directing/clinical questions on open elements (setting & monitor type, dramatic outcome/tone, key procedures/props, approximate scene length) with 3–4 concrete English quickOptions. Include medicalAdvisory if there is an accuracy concern.
+  - Draft outline & confirmation: Once enough details are gathered, first respond with mode: "question" summarizing a stage-by-stage outline (e.g., "Stage 1 (10s): ... -> Stage 2 (12s): ... -> Stage 3 (15s): ...") and key clinical notes, then ask "Would you like me to generate this scenario and apply it to the monitor, or tweak anything first?" Always make the first quickOptions item: "Yes, generate the scenario with this outline".
+  - Only when the user confirms generation (or force-generate is requested), return mode: "scenario" with complete stages, vitals, cue sheet, and glossary.
+- [Clinical Audit (review)]: Thoroughly audit every stage of the provided scenario JSON (rhythms, vitals, stElevation, transitionSec, artifacts, equipment, actor dialogue, glossary) as an ER physician.
+  - Unless auto-fix is requested, respond with mode: "question" summarizing concrete findings in medicalAdvisory and replyText, with a quickOptions choice like "Auto-fix all flagged accuracy issues".
+  - If auto-fix is requested, return mode: "scenario" with the corrected full scenario JSON and explain what changed.
+- [Targeted Revision (revise)]: Apply the user's exact requested edits to the provided scenario JSON while preserving untouched strengths, and return the complete updated scenario immediately with mode: "scenario".
+
+[Allowed ECG Rhythm Values — Use ONLY these]
+NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3
+
+[Allowed Event Types (events[].type)]
+DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN (mask/nasal O2 — patient can speak), INTUBATION (endotracheal tube — patient cannot speak afterward)
+
+[Output JSON Schema — Return strictly ONE pure JSON object]
+{
+  "mode": "question" | "scenario",
+  "replyText": "Conversational English response (questions, audit report, or revision summary)",
+  "medicalAdvisory": "Clinical accuracy correction or audit insight (empty string if none)",
+  "quickOptions": ["Option 1", "Option 2", "Option 3"],
+  "scenario": {
+    "title": "Scenario Title",
+    "subtitle": "Short subtitle including total duration",
+    "category": "AI Custom",
+    "recommendedProfile": "ambulance" | "ward" | "er" | "icu" | "smartwatch",
+    "patientDefault": {
+      "name": "Fictional Patient Name",
+      "age": 45,
+      "sex": "M" | "F",
+      "room": "ER-01",
+      "diagnosis": "Clinical Diagnosis"
+    },
+    "synopsis": "2–4 sentence overview of the dramatic and physiological arc",
+    "directorNotes": ["Director/cast accuracy tip 1", "Tip 2", "Tip 3"],
+    "glossary": [
+      {
+        "term": "Medical Term",
+        "category": "Rhythm" | "Intervention" | "Metric" | "Equipment" | "Condition",
+        "summary": "Plain-English explanation for non-medical crew and cast",
+        "dramaTip": "On-set filming or acting tip"
+      }
+    ],
+    "stages": [
+      {
+        "title": "Stage Title",
+        "durationSec": 12,
+        "transitionSec": 3,
+        "vitals": {
+          "rhythm": "VFIB",
+          "hr": 0,
+          "spo2": 86,
+          "abpSys": 20,
+          "abpDia": 14,
+          "nibpSys": 100,
+          "nibpDia": 65,
+          "rr": 4,
+          "etco2": 8,
+          "temp": 36.6,
+          "stElevation": 0,
+          "perfusionIndex": 0,
+          "pulseless": true
+        },
+        "artifacts": {
+          "cprActive": false,
+          "cprRate": 110,
+          "ecgLeadOff": false,
+          "spo2SensorOff": false,
+          "motionNoise": 0.05
+        },
+        "events": [
+          {
+            "type": "DEFIB_CHARGE",
+            "offsetSec": 6,
+            "energyJ": 200,
+            "labelKo": "제세동기 200J 충전",
+            "labelEn": "CHARGING 200J"
+          }
+        ],
+        "clinicalNote": "Monitor changes and clinical rationale during this stage",
+        "actorCue": "Action and dialogue cue for cast & crew"
+      }
+    ]
+  }
+}
+
+Note: When mode is "question", omit "scenario" or set it to null. When mode is "scenario", populate 3–7 well-paced stages.`;
+
+function getSystemPrompt(locale: UiLocale): string {
+  return locale === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT;
+}
+
 const VALID_RHYTHMS = new Set<string>(Object.keys(RHYTHM_CATALOG));
 const VALID_EVENT_TYPES = new Set<string>([
   'DEFIB_CHARGE',
@@ -253,7 +388,8 @@ function num(v: unknown, fallback: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
-function sanitizeScenario(raw: unknown): Scenario {
+function sanitizeScenario(raw: unknown, locale: UiLocale = 'ko'): Scenario {
+  const isEn = locale === 'en';
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const rawStages = Array.isArray(obj.stages) ? obj.stages : [];
 
@@ -281,8 +417,8 @@ function sanitizeScenario(raw: unknown): Scenario {
           id: `ai-ev-${idx}-${eIdx}-${Date.now()}`,
           type: eType as DiscreteEventType,
           offsetSec: num(e.offsetSec, 2, 0, Math.max(0.5, durationSec - 0.5)),
-          labelKo: String(e.labelKo ?? eType),
-          labelEn: String(e.labelEn ?? eType),
+          labelKo: String(e.labelKo ?? e.labelEn ?? eType),
+          labelEn: String(e.labelEn ?? e.labelKo ?? eType),
         };
         if (
           e.energyJ !== undefined &&
@@ -299,7 +435,7 @@ function sanitizeScenario(raw: unknown): Scenario {
 
     return {
       id: `ai-stage-${idx}-${Date.now()}`,
-      title: String(s.title ?? `구간 ${idx + 1}`),
+      title: String(s.title ?? (isEn ? `Stage ${idx + 1}` : `구간 ${idx + 1}`)),
       durationSec,
       transitionSec,
       vitals: {
@@ -326,29 +462,42 @@ function sanitizeScenario(raw: unknown): Scenario {
         adenosinePause: Boolean(a.adenosinePause),
       },
       events,
-      clinicalNote: String(s.clinicalNote ?? '모니터 상태 변화 구간'),
+      clinicalNote: String(
+        s.clinicalNote ?? (isEn ? 'Monitor transition stage' : '모니터 상태 변화 구간')
+      ),
       actorCue: s.actorCue ? String(s.actorCue) : undefined,
     };
   });
 
   if (stages.length === 0) {
-    throw new Error('AI가 유효한 타임라인 구간(stages)을 생성하지 못했습니다.');
+    throw new Error(
+      isEn
+        ? 'The AI did not produce any valid timeline stages.'
+        : 'AI가 유효한 타임라인 구간(stages)을 생성하지 못했습니다.'
+    );
   }
 
   const rawGlossary = Array.isArray(obj.glossary) ? obj.glossary : [];
   const glossary: MedicalTermGlossaryItem[] = rawGlossary.map((gRaw) => {
     const g = (gRaw && typeof gRaw === 'object' ? gRaw : {}) as Record<string, unknown>;
-    const cat = String(g.category ?? '리듬');
-    const validCat =
+    const cat = String(g.category ?? (isEn ? 'Rhythm' : '리듬'));
+    const validCat: MedicalTermGlossaryItem['category'] =
       cat === '리듬' ||
       cat === '처치' ||
       cat === '지표' ||
       cat === '장비' ||
-      cat === '질환'
+      cat === '질환' ||
+      cat === 'Rhythm' ||
+      cat === 'Intervention' ||
+      cat === 'Metric' ||
+      cat === 'Equipment' ||
+      cat === 'Condition'
         ? cat
-        : '질환';
+        : isEn
+          ? 'Condition'
+          : '질환';
     return {
-      term: String(g.term ?? '의학 용어'),
+      term: String(g.term ?? (isEn ? 'Medical Term' : '의학 용어')),
       category: validCat,
       summary: String(g.summary ?? ''),
       dramaTip: g.dramaTip ? String(g.dramaTip) : undefined,
@@ -368,12 +517,19 @@ function sanitizeScenario(raw: unknown): Scenario {
 
   return {
     id: `ai-scenario-${Date.now()}`,
-    title: String(obj.title ?? 'AI 맞춤 바이탈 시나리오'),
-    subtitle: String(obj.subtitle ?? `AI 의학 자문 시나리오 (${totalSec}초)`),
-    category: String(obj.category ?? 'AI 맞춤'),
+    title: String(
+      obj.title ?? (isEn ? 'AI Custom Vital Scenario' : 'AI 맞춤 바이탈 시나리오')
+    ),
+    subtitle: String(
+      obj.subtitle ??
+        (isEn
+          ? `AI Medical Consultant Scenario (${totalSec}s)`
+          : `AI 의학 자문 시나리오 (${totalSec}초)`)
+    ),
+    category: String(obj.category ?? (isEn ? 'AI Custom' : 'AI 맞춤')),
     recommendedProfile,
     patientDefault: {
-      name: String(p.name ?? '김도윤'),
+      name: String(p.name ?? (isEn ? 'Alex Morgan' : '김도윤')),
       age: num(p.age, 48, 1, 110),
       sex: p.sex === 'F' ? 'F' : 'M',
       room: String(p.room ?? 'ER-01'),
@@ -405,20 +561,20 @@ export function isExplicitGenerateConfirmation(
 
   // If the user includes modification/refinement cues, keep consulting instead of locking immediately
   const hasModificationCue =
-    /(근데|그런데|하지만|다만|대신|말고|추가해|추가로|빼고|빼줘|제외|변경해|바꿔|바꾸고|수정해|고쳐|늘려|줄여|조금 더|좀 더|다르게|아니|아니요)/.test(
+    /(근데|그런데|하지만|다만|대신|말고|추가해|추가로|빼고|빼줘|제외|변경해|바꿔|바꾸고|수정해|고쳐|늘려|줄여|조금 더|좀 더|다르게|아니|아니요)|\b(but|however|instead|rather|change|modify|tweak|adjust|add|remove|longer|shorter|different|actually|wait|no)\b/i.test(
       trimmed
     );
   if (hasModificationCue) return false;
 
   if (
-    /^(네|응|예|좋아|좋아요|좋습니다|오케이|ok|ㅇㅋ|확정|생성해줘|생성해\s*줘|만들어줘|만들어\s*줘|적용해줘|적용해\s*줘|진행해줘|진행해\s*줘)[!.,\s]*$/i.test(
+    /^(네|응|예|좋아|좋아요|좋습니다|오케이|ok|okay|yes|yep|yeah|sure|sounds good|looks good|looks great|go ahead|confirm|proceed|ㅇㅋ|확정|생성해줘|생성해\s*줘|만들어줘|만들어\s*줘|적용해줘|적용해\s*줘|진행해줘|진행해\s*줘)[!.,\s]*$/i.test(
       trimmed
     )
   ) {
     return true;
   }
 
-  return /(이대로|이\s*구성|이\s*초안|그대로|지금\s*바로|바로)\s*.*(생성|만들|적용|진행|확정)|(시나리오|타임라인|수정본).*?(생성해|만들어|적용해|확정해)|모두\s*자동\s*수정/.test(
+  return /(이대로|이\s*구성|이\s*초안|그대로|지금\s*바로|바로)\s*.*(생성|만들|적용|진행|확정)|(시나리오|타임라인|수정본).*?(생성해|만들어|적용해|확정해)|모두\s*자동\s*수정|(generate|create|build|apply|finalize)\s+(the\s+)?(scenario|timeline|draft|it)|with\s+this\s+(outline|structure|plan)|auto[-\s]?fix\s+all/i.test(
     trimmed
   );
 }
@@ -460,21 +616,33 @@ function formatBytesToGb(bytes: unknown): string | undefined {
   return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-function formatLocalFetchError(err: unknown, baseUrl: string): Error {
+function formatLocalFetchError(
+  err: unknown,
+  baseUrl: string,
+  locale: UiLocale = 'ko'
+): Error {
+  const isEn = locale === 'en';
   if (err instanceof TypeError) {
     return new Error(
-      `로컬 AI 서버(${baseUrl})에 연결할 수 없습니다. ① Ollama/로컬 서버가 실행 중인지 확인하고, ② 다른 IP·도메인에서 접속해 CORS가 차단된다면 환경변수 OLLAMA_ORIGINS="*" 설정 후 서버를 재시작해 주세요.`
+      isEn
+        ? `Unable to reach local AI server (${baseUrl}). 1) Check that Ollama/your local server is running, and 2) if accessing from another IP/domain blocked by CORS, set OLLAMA_ORIGINS="*" and restart.`
+        : `로컬 AI 서버(${baseUrl})에 연결할 수 없습니다. ① Ollama/로컬 서버가 실행 중인지 확인하고, ② 다른 IP·도메인에서 접속해 CORS가 차단된다면 환경변수 OLLAMA_ORIGINS="*" 설정 후 서버를 재시작해 주세요.`
     );
   }
   return err instanceof Error
     ? err
-    : new Error('로컬 AI 서버 요청 중 알 수 없는 오류가 발생했습니다.');
+    : new Error(
+        isEn
+          ? 'An unknown error occurred while calling the local AI server.'
+          : '로컬 AI 서버 요청 중 알 수 없는 오류가 발생했습니다.'
+      );
 }
 
 export async function fetchLocalModels(
   provider: 'ollama' | 'openai_compat',
   rawBaseUrl: string,
-  optionalApiKey?: string
+  optionalApiKey?: string,
+  locale: UiLocale = 'ko'
 ): Promise<LocalModelInfo[]> {
   const base = normalizeLocalBaseUrl(rawBaseUrl, provider);
   const endpoint = provider === 'ollama' ? `${base}/api/tags` : `${base}/models`;
@@ -487,11 +655,15 @@ export async function fetchLocalModels(
   try {
     res = await fetch(endpoint, { method: 'GET', headers });
   } catch (err) {
-    throw formatLocalFetchError(err, base);
+    throw formatLocalFetchError(err, base, locale);
   }
 
   if (!res.ok) {
-    throw new Error(`로컬 서버 응답 오류 (${res.status} · ${endpoint})`);
+    throw new Error(
+      locale === 'en'
+        ? `Local server error (${res.status} · ${endpoint})`
+        : `로컬 서버 응답 오류 (${res.status} · ${endpoint})`
+    );
   }
 
   const data = await res.json();
@@ -596,8 +768,10 @@ function extractJsonObject(rawText: string): {
 
 function parseAdvisorRawResponse(
   rawText: string,
-  forceGenerate?: boolean
+  forceGenerate?: boolean,
+  locale: UiLocale = 'ko'
 ): AdvisorResponse {
+  const isEn = locale === 'en';
   const { parsed, plainText } = extractJsonObject(rawText);
 
   if (!parsed) {
@@ -609,16 +783,20 @@ function parseAdvisorRawResponse(
       };
     }
     throw new Error(
-      'AI 응답을 JSON으로 해석하지 못했습니다. 다시 시도하거나 "지금 바로 시나리오 생성"을 눌러 주세요.'
+      isEn
+        ? 'Could not parse AI response as JSON. Please retry or click "Generate Scenario Now".'
+        : 'AI 응답을 JSON으로 해석하지 못했습니다. 다시 시도하거나 "지금 바로 시나리오 생성"을 눌러 주세요.'
     );
   }
 
   // Handle local models that occasionally return the Scenario object directly without outer wrapper
   if (Array.isArray(parsed.stages) && !parsed.scenario) {
-    const scenario = sanitizeScenario(parsed);
+    const scenario = sanitizeScenario(parsed, locale);
     return {
       mode: 'scenario',
-      replyText: '의학 고증을 반영한 시나리오가 완성되었습니다!',
+      replyText: isEn
+        ? 'Your medically accurate scenario is ready!'
+        : '의학 고증을 반영한 시나리오가 완성되었습니다!',
       scenario,
     };
   }
@@ -627,8 +805,12 @@ function parseAdvisorRawResponse(
   const replyText = String(
     parsed.replyText ??
       (mode === 'scenario'
-        ? '의학 고증을 반영한 시나리오가 완성되었습니다!'
-        : '몇 가지 세부 상황을 확인해 주세요.')
+        ? isEn
+          ? 'Your medically accurate scenario is ready!'
+          : '의학 고증을 반영한 시나리오가 완성되었습니다!'
+        : isEn
+          ? 'Please confirm a few scene details.'
+          : '몇 가지 세부 상황을 확인해 주세요.')
   );
   const medicalAdvisory = parsed.medicalAdvisory
     ? String(parsed.medicalAdvisory).trim()
@@ -638,7 +820,7 @@ function parseAdvisorRawResponse(
     : undefined;
 
   if (mode === 'scenario' && parsed.scenario) {
-    const scenario = sanitizeScenario(parsed.scenario);
+    const scenario = sanitizeScenario(parsed.scenario, locale);
     return {
       mode: 'scenario',
       replyText,
@@ -666,6 +848,7 @@ export async function sendAdvisorTurn(params: {
   currentScenario?: Scenario;
   taskMode?: AdvisorTaskMode;
   forceGenerate?: boolean;
+  locale?: UiLocale;
 }): Promise<AdvisorResponse> {
   const {
     provider = 'gemini',
@@ -677,7 +860,10 @@ export async function sendAdvisorTurn(params: {
     currentScenario,
     taskMode = 'create',
     forceGenerate,
+    locale = 'ko',
   } = params;
+  const isEn = locale === 'en';
+  const systemPrompt = getSystemPrompt(locale);
 
   let augmentedUserText = userText;
   if (currentScenario && (taskMode === 'review' || taskMode === 'revise')) {
@@ -711,10 +897,18 @@ export async function sendAdvisorTurn(params: {
 
     const modeHint =
       taskMode === 'review'
-        ? '[작업 모드: 기존 시나리오 의학 고증 검수(review) — 아래 전체 시나리오 JSON의 의학적 정확성(리듬·수치·stElevation·전환시간·처치 도구·대사·용어)을 꼼꼼히 감사해 주세요.]'
-        : '[작업 모드: 기존 시나리오 수정(revise) — 아래 전체 시나리오 JSON을 기반으로 사용자 요청 사항을 정확히 반영하고, 다른 구간의 장점은 유지한 채 수정된 전체 시나리오를 mode="scenario"로 반환해 주세요.]';
+        ? isEn
+          ? '[Task Mode: Clinical Accuracy Audit (review) — Thoroughly audit every stage of the scenario JSON below (rhythms, vitals, stElevation, transitionSec, equipment, dialogue, glossary).]'
+          : '[작업 모드: 기존 시나리오 의학 고증 검수(review) — 아래 전체 시나리오 JSON의 의학적 정확성(리듬·수치·stElevation·전환시간·처치 도구·대사·용어)을 꼼꼼히 감사해 주세요.]'
+        : isEn
+          ? '[Task Mode: Scenario Revision (revise) — Apply the user’s exact requested edits to the scenario JSON below while preserving unaffected strengths, and return the complete revised scenario with mode="scenario".]'
+          : '[작업 모드: 기존 시나리오 수정(revise) — 아래 전체 시나리오 JSON을 기반으로 사용자 요청 사항을 정확히 반영하고, 다른 구간의 장점은 유지한 채 수정된 전체 시나리오를 mode="scenario"로 반환해 주세요.]';
 
-    augmentedUserText = `${userText}\n\n${modeHint}\n[현재 시나리오 전체 JSON]\n${JSON.stringify(
+    const jsonHeader = isEn
+      ? '[Current Full Scenario JSON]'
+      : '[현재 시나리오 전체 JSON]';
+
+    augmentedUserText = `${userText}\n\n${modeHint}\n${jsonHeader}\n${JSON.stringify(
       scenarioForPrompt
     )}`;
   }
@@ -727,18 +921,22 @@ export async function sendAdvisorTurn(params: {
       isExplicitGenerateConfirmation(userText, hasPriorTurn));
 
   if (forceGenerate) {
-    augmentedUserText +=
-      '\n\n[요청: 추가 질문 없이 지금까지 논의된 내용과 의학 고증을 바탕으로 즉시 mode="scenario" JSON을 완성해 주세요.]';
+    augmentedUserText += isEn
+      ? '\n\n[Instruction: Without further questions, immediately finalize and output the complete mode="scenario" JSON reflecting everything discussed and all clinical accuracy rules.]'
+      : '\n\n[요청: 추가 질문 없이 지금까지 논의된 내용과 의학 고증을 바탕으로 즉시 mode="scenario" JSON을 완성해 주세요.]';
   } else if (taskMode === 'create') {
     if (allowImmediateScenario) {
-      augmentedUserText +=
-        '\n\n[요청: 사용자가 시나리오 생성을 확정했습니다. 지금까지 상의된 모든 연출 방향과 의학 고증을 반영해 즉시 mode="scenario" JSON을 완성해 주세요.]';
+      augmentedUserText += isEn
+        ? '\n\n[Instruction: The user has confirmed generation. Immediately output the complete mode="scenario" JSON reflecting all agreed creative direction and clinical accuracy.]'
+        : '\n\n[요청: 사용자가 시나리오 생성을 확정했습니다. 지금까지 상의된 모든 연출 방향과 의학 고증을 반영해 즉시 mode="scenario" JSON을 완성해 주세요.]';
     } else if (!hasPriorTurn) {
-      augmentedUserText +=
-        '\n\n[현재 인터뷰 단계: 초기 아이디어 접수(1턴) — 절대 아직 mode="scenario"를 생성하지 마세요! 먼저 의학 고증 체크 포인트와 함께 아직 정해지지 않은 핵심 연출 요소(촬영 장소·모니터 종류, 결말·전개 톤, 핵심 처치/장비, 대략적 장면 길이 중 1~2가지)를 mode="question"으로 가볍게 질문하고 quickOptions에 3~4개 선택지를 제시하세요.]';
+      augmentedUserText += isEn
+        ? '\n\n[Interview Phase: Initial Idea (Turn 1) — Do NOT output mode="scenario" yet! First note any clinical accuracy considerations and ask 1–2 concise directing questions (setting/monitor type, dramatic outcome/tone, key props/interventions, or target duration) using mode="question" with 3–4 concrete English quickOptions.]'
+        : '\n\n[현재 인터뷰 단계: 초기 아이디어 접수(1턴) — 절대 아직 mode="scenario"를 생성하지 마세요! 먼저 의학 고증 체크 포인트와 함께 아직 정해지지 않은 핵심 연출 요소(촬영 장소·모니터 종류, 결말·전개 톤, 핵심 처치/장비, 대략적 장면 길이 중 1~2가지)를 mode="question"으로 가볍게 질문하고 quickOptions에 3~4개 선택지를 제시하세요.]';
     } else {
-      augmentedUserText +=
-        '\n\n[현재 인터뷰 단계: 세부 상의 및 초안 확인 — 아직 사용자가 최종 생성을 확정하지 않았습니다. 더 상의할 핵심 요소가 남았다면 1~2가지만 추가 질문(mode="question")하고, 충분히 정리되었다면 바로 scenario JSON을 출력하지 말고 mode="question"으로 구간별 타임라인 초안(예: 1단계→2단계→3단계)을 요약해 보여준 뒤 "이 구성으로 시나리오를 생성할까요?"라고 확인하세요. 이때 quickOptions 첫 번째 항목을 "네, 이 구성으로 시나리오 생성해 줘"로 넣으세요.]';
+      augmentedUserText += isEn
+        ? '\n\n[Interview Phase: Consultation & Outline Approval — The user has not finalized generation yet. If important details remain open, ask 1–2 brief follow-ups (mode="question"); otherwise summarize a stage-by-stage outline (e.g., Stage 1 → Stage 2 → Stage 3) in mode="question" and ask "Would you like me to generate this scenario?" with the first quickOptions entry set to "Yes, generate the scenario with this outline".]'
+        : '\n\n[현재 인터뷰 단계: 세부 상의 및 초안 확인 — 아직 사용자가 최종 생성을 확정하지 않았습니다. 더 상의할 핵심 요소가 남았다면 1~2가지만 추가 질문(mode="question")하고, 충분히 정리되었다면 바로 scenario JSON을 출력하지 말고 mode="question"으로 구간별 타임라인 초안(예: 1단계→2단계→3단계)을 요약해 보여준 뒤 "이 구성으로 시나리오를 생성할까요?"라고 확인하세요. 이때 quickOptions 첫 번째 항목을 "네, 이 구성으로 시나리오 생성해 줘"로 넣으세요.]';
     }
   }
 
@@ -746,11 +944,17 @@ export async function sendAdvisorTurn(params: {
   const historyForLlm = history.map((msg) => {
     if (msg.role === 'assistant' && msg.pendingScenario) {
       const summary = msg.pendingScenario.stages
-        .map((st, idx) => `${idx + 1}단계(${st.durationSec}초): ${st.title}`)
+        .map((st, idx) =>
+          isEn
+            ? `Stage ${idx + 1} (${st.durationSec}s): ${st.title}`
+            : `${idx + 1}단계(${st.durationSec}초): ${st.title}`
+        )
         .join(' → ');
       return {
         role: msg.role,
-        text: `${msg.text}\n[제안했던 초안 "${msg.pendingScenario.title}": ${summary}]`,
+        text: isEn
+          ? `${msg.text}\n[Proposed Draft "${msg.pendingScenario.title}": ${summary}]`
+          : `${msg.text}\n[제안했던 초안 "${msg.pendingScenario.title}": ${summary}]`,
       };
     }
     return { role: msg.role, text: msg.text };
@@ -760,15 +964,23 @@ export async function sendAdvisorTurn(params: {
   if (provider === 'ollama') {
     const cfg = localConfig ?? DEFAULT_LOCAL_LLM_CONFIG;
     if (!cfg.baseUrl.trim()) {
-      throw new Error('Ollama 서버 URL을 먼저 입력해 주세요. (예: http://localhost:11434)');
+      throw new Error(
+        isEn
+          ? 'Please enter your Ollama server URL first (e.g., http://localhost:11434).'
+          : 'Ollama 서버 URL을 먼저 입력해 주세요. (예: http://localhost:11434)'
+      );
     }
     if (!cfg.model.trim()) {
-      throw new Error('사용할 로컬 모델명을 입력하거나 선택해 주세요. (예: medgemma2:26b)');
+      throw new Error(
+        isEn
+          ? 'Please enter or select a local model name (e.g., medgemma2:26b).'
+          : '사용할 로컬 모델명을 입력하거나 선택해 주세요. (예: medgemma2:26b)'
+      );
     }
 
     const base = normalizeLocalBaseUrl(cfg.baseUrl, 'ollama');
     const messages = [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       ...historyForLlm.map((msg) => ({
         role: msg.role === 'user' ? 'user' : 'assistant',
         content: msg.text,
@@ -793,17 +1005,22 @@ export async function sendAdvisorTurn(params: {
         }),
       });
     } catch (err) {
-      throw formatLocalFetchError(err, base);
+      throw formatLocalFetchError(err, base, locale);
     }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      let msg = `Ollama 오류 (${res.status})`;
+      let msg = isEn
+        ? `Ollama error (${res.status})`
+        : `Ollama 오류 (${res.status})`;
       try {
         const j = JSON.parse(errText);
-        if (j?.error) msg = `Ollama 오류: ${j.error}`;
+        if (j?.error) msg = isEn ? `Ollama error: ${j.error}` : `Ollama 오류: ${j.error}`;
       } catch {
-        if (errText) msg = `Ollama 오류 (${res.status}): ${errText.slice(0, 180)}`;
+        if (errText)
+          msg = isEn
+            ? `Ollama error (${res.status}): ${errText.slice(0, 180)}`
+            : `Ollama 오류 (${res.status}): ${errText.slice(0, 180)}`;
       }
       throw new Error(msg);
     }
@@ -811,24 +1028,36 @@ export async function sendAdvisorTurn(params: {
     const data = await res.json();
     const rawText: string | undefined = data?.message?.content ?? data?.response;
     if (!rawText) {
-      throw new Error('Ollama로부터 비어 있는 응답이 반환되었습니다.');
+      throw new Error(
+        isEn
+          ? 'Ollama returned an empty response.'
+          : 'Ollama로부터 비어 있는 응답이 반환되었습니다.'
+      );
     }
-    return parseAdvisorRawResponse(rawText, forceGenerate);
+    return parseAdvisorRawResponse(rawText, forceGenerate, locale);
   }
 
   // ---- Route 2: OpenAI-Compatible Local Server (/v1/chat/completions) ----
   if (provider === 'openai_compat') {
     const cfg = localConfig ?? DEFAULT_LOCAL_LLM_CONFIG;
     if (!cfg.baseUrl.trim()) {
-      throw new Error('로컬 OpenAI 호환 서버 URL을 입력해 주세요. (예: http://localhost:1234/v1)');
+      throw new Error(
+        isEn
+          ? 'Please enter an OpenAI-compatible server URL (e.g., http://localhost:1234/v1).'
+          : '로컬 OpenAI 호환 서버 URL을 입력해 주세요. (예: http://localhost:1234/v1)'
+      );
     }
     if (!cfg.model.trim()) {
-      throw new Error('사용할 로컬 모델명을 입력하거나 선택해 주세요.');
+      throw new Error(
+        isEn
+          ? 'Please enter or select a local model name.'
+          : '사용할 로컬 모델명을 입력하거나 선택해 주세요.'
+      );
     }
 
     const base = normalizeLocalBaseUrl(cfg.baseUrl, 'openai_compat');
     const messages = [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       ...historyForLlm.map((msg) => ({
         role: msg.role === 'user' ? 'user' : 'assistant',
         content: msg.text,
@@ -858,7 +1087,7 @@ export async function sendAdvisorTurn(params: {
           }),
         });
       } catch (err) {
-        throw formatLocalFetchError(err, base);
+        throw formatLocalFetchError(err, base, locale);
       }
     };
 
@@ -870,12 +1099,20 @@ export async function sendAdvisorTurn(params: {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      let msg = `로컬 API 오류 (${res.status})`;
+      let msg = isEn
+        ? `Local API error (${res.status})`
+        : `로컬 API 오류 (${res.status})`;
       try {
         const j = JSON.parse(errText);
-        if (j?.error?.message) msg = `로컬 API 오류: ${j.error.message}`;
+        if (j?.error?.message)
+          msg = isEn
+            ? `Local API error: ${j.error.message}`
+            : `로컬 API 오류: ${j.error.message}`;
       } catch {
-        if (errText) msg = `로컬 API 오류 (${res.status}): ${errText.slice(0, 180)}`;
+        if (errText)
+          msg = isEn
+            ? `Local API error (${res.status}): ${errText.slice(0, 180)}`
+            : `로컬 API 오류 (${res.status}): ${errText.slice(0, 180)}`;
       }
       throw new Error(msg);
     }
@@ -883,14 +1120,22 @@ export async function sendAdvisorTurn(params: {
     const data = await res.json();
     const rawText: string | undefined = data?.choices?.[0]?.message?.content;
     if (!rawText) {
-      throw new Error('로컬 OpenAI 호환 서버로부터 비어 있는 응답이 반환되었습니다.');
+      throw new Error(
+        isEn
+          ? 'The local OpenAI-compatible server returned an empty response.'
+          : '로컬 OpenAI 호환 서버로부터 비어 있는 응답이 반환되었습니다.'
+      );
     }
-    return parseAdvisorRawResponse(rawText, forceGenerate);
+    return parseAdvisorRawResponse(rawText, forceGenerate, locale);
   }
 
   // ---- Route 3: Gemini Cloud REST API (BYOK) ----
   if (!apiKey.trim()) {
-    throw new Error('Gemini API 키를 먼저 입력해 주세요.');
+    throw new Error(
+      isEn
+        ? 'Please enter your Gemini API key first.'
+        : 'Gemini API 키를 먼저 입력해 주세요.'
+    );
   }
 
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
@@ -916,7 +1161,7 @@ export async function sendAdvisorTurn(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: SYSTEM_PROMPT }],
+        parts: [{ text: systemPrompt }],
       },
       contents,
       generationConfig: {
@@ -928,11 +1173,15 @@ export async function sendAdvisorTurn(params: {
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    let parsedMsg = `Gemini API 오류 (${res.status})`;
+    let parsedMsg = isEn
+      ? `Gemini API error (${res.status})`
+      : `Gemini API 오류 (${res.status})`;
     try {
       const errJson = JSON.parse(errText);
       if (errJson?.error?.message) {
-        parsedMsg = `Gemini API 오류: ${errJson.error.message}`;
+        parsedMsg = isEn
+          ? `Gemini API error: ${errJson.error.message}`
+          : `Gemini API 오류: ${errJson.error.message}`;
       }
     } catch {
       // keep default message
@@ -945,8 +1194,12 @@ export async function sendAdvisorTurn(params: {
     data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
   if (!rawText) {
-    throw new Error('Gemini API로부터 비어 있는 응답이 반환되었습니다.');
+    throw new Error(
+      isEn
+        ? 'Gemini API returned an empty response.'
+        : 'Gemini API로부터 비어 있는 응답이 반환되었습니다.'
+    );
   }
 
-  return parseAdvisorRawResponse(rawText, forceGenerate);
+  return parseAdvisorRawResponse(rawText, forceGenerate, locale);
 }

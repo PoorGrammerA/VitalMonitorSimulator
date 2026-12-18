@@ -11,65 +11,93 @@ export type ResolvedSoundProfile = Exclude<SoundProfileId, 'auto'>;
 export interface SoundProfileMeta {
   id: SoundProfileId;
   label: string;
+  labelEn: string;
   description: string;
+  descriptionEn: string;
 }
 
 export const SOUND_PROFILE_LIST: SoundProfileMeta[] = [
   {
     id: 'auto',
     label: '테마 자동 연동 (권장)',
+    labelEn: 'Auto-match Monitor Theme (Recommended)',
     description: '현재 선택한 모니터/워치 테마에 맞는 실제 장비 사운드를 자동 적용',
+    descriptionEn: 'Automatically selects the real-device sound matching the active monitor or watch theme',
   },
   {
     id: 'philips_iso',
     label: 'Philips MP70 (ISO / IEC · 실측)',
+    labelEn: 'Philips MP70 (ISO / IEC · Measured)',
     description:
       '실측 MP70 ISO — 긴급 480·960·1440·2400Hz 5+5연타 · 주의 360·720·1440Hz 3연타 · 기술 240·480·720Hz 2연타',
+    descriptionEn:
+      'Measured MP70 ISO — High 480/960/1440/2400Hz 5+5 burst · Med 360/720/1440Hz 3-beep · Tech 240/480/720Hz 2-beep',
   },
   {
     id: 'philips_classic',
     label: 'Philips MP70 (Traditional · 실측)',
+    labelEn: 'Philips MP70 (Traditional · Measured)',
     description:
       '실측 MP70 전통음 — 긴급 2880Hz(1초 반복) · 주의 480·1440·2400Hz 860ms 긴 차임(2초 반복) · 기술 240·480Hz',
+    descriptionEn:
+      'Measured MP70 Traditional — High 2880Hz (1s cycle) · Med 480/1440/2400Hz 860ms chime · Tech 240/480Hz',
   },
   {
     id: 'siemens_drager',
     label: 'Siemens SC 7000 (Infinity · 실측)',
+    labelEn: 'Siemens SC 7000 (Infinity · Measured)',
     description:
       '실측 SC 7000 — 긴급 990↔495Hz 교대음 · 주의 990Hz · 안내 500Hz · 특유의 783Hz+1960Hz QRS 맥박음',
+    descriptionEn:
+      'Measured SC 7000 — High 990↔495Hz warble · Med 990Hz · Low 500Hz · signature 783+1960Hz QRS beep',
   },
   {
     id: 'nihon_kohden',
     label: 'Nihon Kohden LifeScope (NK1 · 실측)',
+    labelEn: 'Nihon Kohden LifeScope (NK1 · Measured)',
     description:
       '실측 LifeScope TS NK1 — 긴급 938~1147Hz 600ms 트릴(1초 반복) · 주의 916Hz 순음 차임(1초 반복)',
+    descriptionEn:
+      'Measured LifeScope TS NK1 — High 938–1147Hz 600ms trill (1s cycle) · Med 916Hz pure-tone chime',
   },
   {
     id: 'nihon_kohden_nk2',
     label: 'Nihon Kohden LifeScope (NK2 · 실측)',
+    labelEn: 'Nihon Kohden LifeScope (NK2 · Measured)',
     description:
       '실측 LifeScope TS NK2 — 긴급 1273+2544Hz(0.72초 반복) · 주의 869Hz "핍-피입" 2연타 · 안내 728+2183Hz',
+    descriptionEn:
+      'Measured LifeScope TS NK2 — High 1273+2544Hz (0.72s cycle) · Med 869Hz double pip · Low 728+2183Hz',
   },
   {
     id: 'iec_standard',
     label: 'IEC 60601-1-8 표준 (LifeScope 실측 멜로디)',
+    labelEn: 'IEC 60601-1-8 Standard (Measured Melody)',
     description:
       '실측 LifeScope TS IEC — 심장(C-E-G-G-C 고배음)·산소(C-B-A-G-F) 공식 국제표준 멜로디 알람',
+    descriptionEn:
+      'Measured LifeScope TS IEC — Official international cardiac (C-E-G-G-C) & oxygenation (C-B-A-G-F) melodies',
   },
   {
     id: 'ge_carescape',
     label: 'GE (CARESCAPE / Datex)',
+    labelEn: 'GE (CARESCAPE / Datex)',
     description: '따뜻한 배음의 GE 5+5 긴급 버스트와 부드러운 3연타 주의 알람',
+    descriptionEn: 'Warm harmonic GE 5+5 high-priority burst with mellow 3-beep medium alarm',
   },
   {
     id: 'zoll_ems',
     label: 'ZOLL / 구급차 제세동기',
+    labelEn: 'ZOLL / EMS Defibrillator',
     description: '야외 시인성·청인성 특화 — 강한 피에조 톤 QRS 핍음 및 현장 긴급 버저',
+    descriptionEn: 'Field-ready high-audibility piezo QRS pip and urgent EMS buzzer',
   },
   {
     id: 'smartwatch',
     label: '스마트워치 헬스 알림',
+    labelEn: 'Smartwatch Health Alerts',
     description: '부드러운 웨어러블 맥박 탭음 및 긴급 SOS 벨 핑 사운드',
+    descriptionEn: 'Subtle wearable haptic-style pulse tap and emergency SOS ping',
   },
 ];
 

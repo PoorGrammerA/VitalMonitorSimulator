@@ -15,6 +15,7 @@ import {
   Scenario,
   ScenarioStage,
 } from '../types/vital';
+import { getEventLabel, getRhythmLabel, useI18n } from '../i18n';
 
 interface TimelineEditorPanelProps {
   scenario: Scenario;
@@ -31,6 +32,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
   onUpdateScenario,
   onJumpToStage,
 }) => {
+  const { locale, t } = useI18n();
   const [selectedIdx, setSelectedIdx] = useState<number>(activeStageIndex);
   const safeIdx = Math.min(selectedIdx, scenario.stages.length - 1);
   const stage = scenario.stages[safeIdx];
@@ -80,13 +82,13 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
   const handleAddStage = () => {
     const newStage: ScenarioStage = {
       id: `stage-${Date.now()}`,
-      title: `새 구간 ${scenario.stages.length + 1}`,
+      title: t.editor.newStageTitle(scenario.stages.length + 1),
       durationSec: 12,
       transitionSec: 2,
       vitals: { ...stage.vitals },
       artifacts: { ...stage.artifacts },
       events: [],
-      clinicalNote: '구간 해설을 입력하세요.',
+      clinicalNote: t.editor.newStageNote,
     };
     const nextStages = [...scenario.stages, newStage];
     onUpdateScenario({ ...scenario, stages: nextStages, createdBy: 'custom' });
@@ -97,7 +99,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
     const copy: ScenarioStage = {
       ...stage,
       id: `stage-${Date.now()}`,
-      title: `${stage.title} (복사)`,
+      title: `${stage.title} ${t.editor.copyStageSuffix}`,
       vitals: { ...stage.vitals },
       artifacts: { ...stage.artifacts },
       events: stage.events.map((e, i) => ({ ...e, id: `ev-${Date.now()}-${i}` })),
@@ -167,14 +169,14 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
       <div className="card-box">
         <div className="card-head-row">
           <span className="section-mini-title">
-            구간 목록 ({scenario.stages.length}개)
+            {t.editor.stagesListTitle(scenario.stages.length)}
           </span>
           <button
             type="button"
             className="btn-primary btn-xs"
             onClick={handleAddStage}
           >
-            <Plus size={13} /> 구간 추가
+            <Plus size={13} /> {t.editor.addStageBtn}
           </button>
         </div>
 
@@ -203,13 +205,16 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
       {nonShockableWarning && (
         <div className="medical-advisory-box">
           <div className="advisory-head">
-            <AlertTriangle size={14} /> 의학 고증 경고: 제세동 비적응증 리듬
+            <AlertTriangle size={14} /> {t.editor.nonShockableHead}
           </div>
           <p>
-            현재 리듬(<strong>{rhythmInfo.nameKo}</strong>)은 제세동기 적응증이
-            아닙니다. 제세동 장면을 고증하려면 리듬을{' '}
-            <strong>심실세동(V-Fib)</strong> 또는{' '}
-            <strong>무맥성 심실빈맥(V-Tach)</strong>으로 변경하세요.
+            {t.editor.nonShockableBodyBefore}
+            <strong>{getRhythmLabel(stage.vitals.rhythm, locale)}</strong>
+            {t.editor.nonShockableBodyMid1}
+            <strong>{t.editor.nonShockableVfib}</strong>
+            {t.editor.nonShockableOr}
+            <strong>{t.editor.nonShockableVtach}</strong>
+            {t.editor.nonShockableBodyEnd}
           </p>
         </div>
       )}
@@ -217,12 +222,9 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
       {arrestBpWarning && (
         <div className="medical-advisory-box">
           <div className="advisory-head">
-            <AlertTriangle size={14} /> 의학 고증 경고: 심정지 중 높은 혈압
+            <AlertTriangle size={14} /> {t.editor.arrestBpHead}
           </div>
-          <p>
-            심정지(무맥성) 상태에서 CPR을 하지 않으면 동맥압이 20 mmHg 이하로
-            떨어집니다. CPR 압박을 켜거나 동맥압을 낮추는 것을 권장합니다.
-          </p>
+          <p>{t.editor.arrestBpBody}</p>
         </div>
       )}
 
@@ -230,16 +232,14 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
       {stage && (
         <div className="card-box editor-form">
           <div className="card-head-row">
-            <strong>
-              구간 {safeIdx + 1} 편집
-            </strong>
+            <strong>{t.editor.editingStageTitle(safeIdx + 1)}</strong>
             <div className="mini-btn-row">
               <button
                 type="button"
                 className="btn-icon-inline"
                 onClick={() => handleMoveStage(-1)}
                 disabled={safeIdx === 0}
-                title="앞으로 이동"
+                title={t.editor.moveUpTitle}
               >
                 <ArrowUp size={13} />
               </button>
@@ -248,7 +248,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                 className="btn-icon-inline"
                 onClick={() => handleMoveStage(1)}
                 disabled={safeIdx === scenario.stages.length - 1}
-                title="뒤로 이동"
+                title={t.editor.moveDownTitle}
               >
                 <ArrowDown size={13} />
               </button>
@@ -256,7 +256,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                 type="button"
                 className="btn-icon-inline"
                 onClick={handleDuplicateStage}
-                title="구간 복제"
+                title={t.editor.duplicateStageTitle}
               >
                 <CopyPlus size={13} />
               </button>
@@ -265,7 +265,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                 className="btn-icon-inline danger"
                 onClick={handleDeleteStage}
                 disabled={scenario.stages.length <= 1}
-                title="구간 삭제"
+                title={t.editor.deleteStageTitle}
               >
                 <Trash2 size={13} />
               </button>
@@ -273,7 +273,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
           </div>
 
           <label className="field-label">
-            <span>구간 제목</span>
+            <span>{t.editor.stageTitleLabel}</span>
             <input
               type="text"
               value={stage.title}
@@ -283,7 +283,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
 
           <div className="form-two-col">
             <label className="field-label">
-              <span>유지 시간 (초)</span>
+              <span>{t.editor.durationLabel}</span>
               <input
                 type="number"
                 min={2}
@@ -295,7 +295,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>이전 구간 전환 시간 (초)</span>
+              <span>{t.editor.transitionLabel}</span>
               <input
                 type="number"
                 min={0.2}
@@ -312,7 +312,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
           </div>
 
           <label className="field-label">
-            <span>심전도 리듬 (ECG Rhythm)</span>
+            <span>{t.editor.rhythmLabel}</span>
             <select
               value={stage.vitals.rhythm}
               onChange={(e) =>
@@ -323,8 +323,8 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                 const ri = RHYTHM_CATALOG[rk];
                 return (
                   <option key={rk} value={rk}>
-                    {ri.nameKo} ({ri.shortLabel})
-                    {ri.shockable ? ' ⚡제세동 대상' : ''}
+                    {getRhythmLabel(rk, locale)} ({ri.shortLabel})
+                    {ri.shockable ? t.editor.shockableTag : ''}
                   </option>
                 );
               })}
@@ -334,7 +334,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
           {/* Numeric Vitals Grid */}
           <div className="vitals-num-grid">
             <label className="field-label">
-              <span>HR (bpm)</span>
+              <span>{t.editor.hrLabel}</span>
               <input
                 type="number"
                 min={0}
@@ -344,7 +344,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>SpO₂ (%)</span>
+              <span>{t.editor.spo2Label}</span>
               <input
                 type="number"
                 min={0}
@@ -354,7 +354,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>ABP 수축기</span>
+              <span>{t.editor.abpSysLabel}</span>
               <input
                 type="number"
                 min={0}
@@ -364,7 +364,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>ABP 이완기</span>
+              <span>{t.editor.abpDiaLabel}</span>
               <input
                 type="number"
                 min={0}
@@ -374,7 +374,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>NIBP 수축기</span>
+              <span>{t.editor.nibpSysLabel}</span>
               <input
                 type="number"
                 min={0}
@@ -384,7 +384,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>NIBP 이완기</span>
+              <span>{t.editor.nibpDiaLabel}</span>
               <input
                 type="number"
                 min={0}
@@ -394,7 +394,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>호흡수 (RR)</span>
+              <span>{t.editor.rrLabel}</span>
               <input
                 type="number"
                 min={0}
@@ -404,7 +404,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>EtCO₂ (mmHg)</span>
+              <span>{t.editor.etco2Label}</span>
               <input
                 type="number"
                 min={0}
@@ -414,7 +414,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               />
             </label>
             <label className="field-label">
-              <span>체온 (°C)</span>
+              <span>{t.editor.tempLabel}</span>
               <input
                 type="number"
                 min={32}
@@ -428,8 +428,9 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
 
           <label className="field-label">
             <span>
-              말초 관류 지수 (Pleth 파형 크기:{' '}
-              {Math.round(stage.vitals.perfusionIndex * 100)}%)
+              {t.editor.perfusionLabel(
+                Math.round(stage.vitals.perfusionIndex * 100)
+              )}
             </span>
             <input
               type="range"
@@ -445,7 +446,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
 
           {/* Artifacts & Special Conditions */}
           <div className="editor-subbox">
-            <span className="subbox-title">처치 및 장비 아티팩트</span>
+            <span className="subbox-title">{t.editor.artifactsTitle}</span>
             <div className="checkbox-wrap-grid">
               <label className="checkbox-inline">
                 <input
@@ -455,7 +456,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                     updateArtifacts({ cprActive: e.target.checked })
                   }
                 />
-                <span>CPR 흉부압박 노이즈</span>
+                <span>{t.editor.cprArtifactLabel}</span>
               </label>
               <label className="checkbox-inline">
                 <input
@@ -467,7 +468,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                     updateVitals({ pulseless: e.target.checked })
                   }
                 />
-                <span>무맥성 (동맥압/맥파 소실)</span>
+                <span>{t.editor.pulselessLabel}</span>
               </label>
               <label className="checkbox-inline">
                 <input
@@ -477,7 +478,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                     updateArtifacts({ ecgLeadOff: e.target.checked })
                   }
                 />
-                <span>ECG 전극 탈락 (Lead Off)</span>
+                <span>{t.editor.ecgLeadOffLabel}</span>
               </label>
               <label className="checkbox-inline">
                 <input
@@ -487,7 +488,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                     updateArtifacts({ spo2SensorOff: e.target.checked })
                   }
                 />
-                <span>SpO₂ 센서 탈락</span>
+                <span>{t.editor.spo2SensorOffLabel}</span>
               </label>
             </div>
           </div>
@@ -495,48 +496,48 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
           {/* Discrete Events inside Stage */}
           <div className="editor-subbox">
             <div className="card-head-row">
-              <span className="subbox-title">구간 내 처치 이벤트</span>
+              <span className="subbox-title">{t.editor.eventsTitle}</span>
               <div className="mini-btn-row">
                 <button
                   type="button"
                   className="btn-text-xs"
                   onClick={() => handleAddEvent('DEFIB_CHARGE')}
                 >
-                  +충전
+                  {t.editor.addChargeBtn}
                 </button>
                 <button
                   type="button"
                   className="btn-text-xs"
                   onClick={() => handleAddEvent('DEFIB_SHOCK')}
                 >
-                  +쇼크
+                  {t.editor.addShockBtn}
                 </button>
                 <button
                   type="button"
                   className="btn-text-xs"
                   onClick={() => handleAddEvent('NIBP_MEASURE')}
                 >
-                  +혈압
+                  {t.editor.addNibpBtn}
                 </button>
                 <button
                   type="button"
                   className="btn-text-xs"
                   onClick={() => handleAddEvent('MEDICATION')}
                 >
-                  +약물
+                  {t.editor.addMedBtn}
                 </button>
                 <button
                   type="button"
                   className="btn-text-xs"
                   onClick={() => handleAddEvent('OXYGEN')}
                 >
-                  +산소
+                  {t.editor.addO2Btn}
                 </button>
               </div>
             </div>
 
             {stage.events.length === 0 ? (
-              <div className="muted-xs">등록된 이벤트가 없습니다.</div>
+              <div className="muted-xs">{t.editor.noEventsText}</div>
             ) : (
               <div className="event-edit-list">
                 {stage.events.map((ev) => (
@@ -556,16 +557,19 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                         );
                         updateStage({ events: nextEvs });
                       }}
-                      title="구간 시작 후 발생 시각(초)"
+                      title={t.editor.eventOffsetTooltip}
                     />
-                    <span className="muted-xs">초</span>
+                    <span className="muted-xs">{t.editor.secUnit}</span>
                     <input
                       type="text"
-                      value={ev.labelKo}
+                      value={getEventLabel(ev, locale)}
                       onChange={(e) => {
+                        const nextVal = e.target.value;
                         const nextEvs = stage.events.map((item) =>
                           item.id === ev.id
-                            ? { ...item, labelKo: e.target.value }
+                            ? locale === 'en'
+                              ? { ...item, labelEn: nextVal }
+                              : { ...item, labelKo: nextVal }
                             : item
                         );
                         updateStage({ events: nextEvs });
@@ -585,7 +589,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
           </div>
 
           <label className="field-label">
-            <span>구간 해설 (큐시트 표시)</span>
+            <span>{t.editor.clinicalNoteLabel}</span>
             <textarea
               rows={2}
               value={stage.clinicalNote}
@@ -594,12 +598,12 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
           </label>
 
           <label className="field-label">
-            <span>배우 / 연출 큐</span>
+            <span>{t.editor.actorCueLabel}</span>
             <input
               type="text"
               value={stage.actorCue ?? ''}
               onChange={(e) => updateStage({ actorCue: e.target.value })}
-              placeholder="예: 흉부압박 시작, 200줄 차지!"
+              placeholder={t.editor.actorCuePlaceholder}
             />
           </label>
         </div>

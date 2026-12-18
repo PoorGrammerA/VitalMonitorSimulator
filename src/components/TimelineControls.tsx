@@ -21,6 +21,13 @@ import {
 } from '../types/vital';
 import { SOUND_PROFILE_LIST } from '../audio/monitorAudio';
 import { getStageSpans } from '../engine/scenarioEvaluator';
+import {
+  getEventLabel,
+  getRhythmLabel,
+  getSoundProfileDescription,
+  getSoundProfileLabel,
+  useI18n,
+} from '../i18n';
 
 interface TimelineControlsProps {
   scenario: Scenario;
@@ -68,11 +75,15 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   onUpdateAudio,
   onPreviewSound,
 }) => {
+  const { locale, t } = useI18n();
   const [mixerOpen, setMixerOpen] = useState(false);
 
   const totalSec = Math.max(1, getScenarioDuration(scenario));
   const spans = getStageSpans(scenario);
   const progressPct = Math.min(100, Math.max(0, (currentTimeSec / totalSec) * 100));
+  const activeSoundProfileMeta = SOUND_PROFILE_LIST.find(
+    (p) => p.id === audioSettings.soundProfile
+  );
 
   const handleTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -91,22 +102,24 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
             </span>
             <span className="stage-title-text">{currentVitals.stage.title}</span>
             <span className="rhythm-chip">
-              {RHYTHM_CATALOG[currentVitals.rhythm].nameKo}
+              {getRhythmLabel(currentVitals.rhythm, locale)}
             </span>
             {currentVitals.artifacts.cprActive && (
               <span className="studio-cue-chip warn">
-                CPR 압박 ({currentVitals.artifacts.cprRate}/분)
+                {t.timeline.cprCue(currentVitals.artifacts.cprRate)}
               </span>
             )}
             {currentVitals.chargingProgress !== null && (
               <span className="studio-cue-chip charge">
-                ⚡ 충전 중 {Math.round(currentVitals.chargingProgress * 100)}%
+                {t.timeline.chargingCue(
+                  Math.round(currentVitals.chargingProgress * 100)
+                )}
               </span>
             )}
             {currentVitals.shockElapsedSec !== null &&
               currentVitals.shockElapsedSec < 2.2 && (
                 <span className="studio-cue-chip shock">
-                  ⚡ 쇼크 전달 ({currentVitals.shockEnergyJ ?? 200}J)
+                  {t.timeline.shockCue(currentVitals.shockEnergyJ ?? 200)}
                 </span>
               )}
             {currentVitals.chargingProgress === null &&
@@ -114,7 +127,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                 currentVitals.shockElapsedSec >= 2.2) &&
               currentVitals.activeEventBanner && (
                 <span className="studio-cue-chip info">
-                  {currentVitals.activeEventBanner.labelKo}
+                  {getEventLabel(currentVitals.activeEventBanner, locale)}
                 </span>
               )}
           </div>
@@ -128,7 +141,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
           className="timeline-track"
           onClick={handleTrackClick}
           role="slider"
-          aria-label="시나리오 타임라인"
+          aria-label={t.timeline.timelineAria}
           aria-valuemin={0}
           aria-valuemax={totalSec}
           aria-valuenow={Math.round(currentTimeSec)}
@@ -149,7 +162,11 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                     isDanger ? 'danger' : isCpr ? 'warn' : ''
                   }`}
                   style={{ width: `${widthPct}%` }}
-                  title={`${sp.index + 1}. ${sp.stage.title} (${sp.stage.durationSec}초)`}
+                  title={t.timeline.stageTooltip(
+                    sp.index + 1,
+                    sp.stage.title,
+                    sp.stage.durationSec
+                  )}
                 >
                   <span className="seg-label">{sp.stage.title}</span>
                 </div>
@@ -178,7 +195,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                   key={ev.id}
                   className={`event-pin event-${ev.type.toLowerCase()}`}
                   style={{ left: `${leftPct}%` }}
-                  title={`${formatTime(sp.startSec + ev.offsetSec)} · ${ev.labelKo}`}
+                  title={`${formatTime(sp.startSec + ev.offsetSec)} · ${getEventLabel(ev, locale)}`}
                 >
                   {badge}
                 </span>
@@ -201,17 +218,17 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
             type="button"
             className="btn-primary icon-btn"
             onClick={onTogglePlay}
-            title="재생 / 일시정지 (Space)"
+            title={t.timeline.playPauseTitle}
           >
             {isPlaying ? <Pause size={16} /> : <Play size={16} />}
-            <span>{isPlaying ? '일시정지' : '재생'}</span>
+            <span>{isPlaying ? t.timeline.pause : t.timeline.play}</span>
           </button>
 
           <button
             type="button"
             className="btn-secondary icon-only"
             onClick={onRestart}
-            title="처음(0초)으로"
+            title={t.timeline.restartTitle}
           >
             <RotateCcw size={15} />
           </button>
@@ -220,7 +237,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
             type="button"
             className={`btn-secondary icon-only ${loop ? 'is-active' : ''}`}
             onClick={onToggleLoop}
-            title="반복 재생"
+            title={t.timeline.loopTitle}
           >
             <Repeat size={15} />
           </button>
@@ -233,20 +250,20 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                 audioSettings.masterMuted ? 'is-muted' : ''
               }`}
               onClick={() => setMixerOpen((v) => !v)}
-              title="사운드 믹서"
+              title={t.timeline.audioTitle}
             >
               {audioSettings.masterMuted ? (
                 <VolumeX size={15} />
               ) : (
                 <Volume2 size={15} />
               )}
-              <span>오디오</span>
+              <span>{t.timeline.audioLabel}</span>
             </button>
 
             {mixerOpen && (
               <div className="audio-mixer-popover">
                 <div className="mixer-header">
-                  <span>장비 사운드 & 믹서 (Web Audio)</span>
+                  <span>{t.timeline.mixerHeader}</span>
                   <button
                     type="button"
                     className="btn-text-xs"
@@ -254,14 +271,16 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                       onUpdateAudio({ masterMuted: !audioSettings.masterMuted })
                     }
                   >
-                    {audioSettings.masterMuted ? '음소거 해제' : '전체 음소거'}
+                    {audioSettings.masterMuted
+                      ? t.timeline.unmuteAll
+                      : t.timeline.muteAll}
                   </button>
                 </div>
 
                 {/* Manufacturer Sound Profile Selector */}
                 <div className="mixer-profile-box">
                   <label className="field-label">
-                    <span>장비 사운드 프로파일</span>
+                    <span>{t.timeline.soundProfileLabel}</span>
                     <select
                       value={audioSettings.soundProfile}
                       onChange={(e) =>
@@ -272,55 +291,53 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                     >
                       {SOUND_PROFILE_LIST.map((sp) => (
                         <option key={sp.id} value={sp.id}>
-                          {sp.label}
+                          {getSoundProfileLabel(sp, locale)}
                         </option>
                       ))}
                     </select>
                   </label>
                   <div className="mixer-profile-desc">
-                    {
-                      SOUND_PROFILE_LIST.find(
-                        (p) => p.id === audioSettings.soundProfile
-                      )?.description
-                    }
+                    {activeSoundProfileMeta
+                      ? getSoundProfileDescription(activeSoundProfileMeta, locale)
+                      : ''}
                   </div>
                   <div className="mixer-preview-row">
-                    <span className="muted-xs">미리듣기</span>
+                    <span className="muted-xs">{t.timeline.previewLabel}</span>
                     <div className="mixer-preview-btns">
                       <button
                         type="button"
                         className="mixer-preview-btn"
                         onClick={() => onPreviewSound('pulse')}
                       >
-                        맥박
+                        {t.timeline.previewPulse}
                       </button>
                       <button
                         type="button"
                         className="mixer-preview-btn low"
                         onClick={() => onPreviewSound('low')}
                       >
-                        기술
+                        {t.timeline.previewLow}
                       </button>
                       <button
                         type="button"
                         className="mixer-preview-btn med"
                         onClick={() => onPreviewSound('medium')}
                       >
-                        주의
+                        {t.timeline.previewMed}
                       </button>
                       <button
                         type="button"
                         className="mixer-preview-btn high"
                         onClick={() => onPreviewSound('high')}
                       >
-                        긴급
+                        {t.timeline.previewHigh}
                       </button>
                     </div>
                   </div>
                 </div>
 
                 <label className="mixer-row">
-                  <span>마스터</span>
+                  <span>{t.timeline.masterVol}</span>
                   <input
                     type="range"
                     min={0}
@@ -345,7 +362,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                         onUpdateAudio({ pulseMuted: !e.target.checked })
                       }
                     />{' '}
-                    SpO₂ 맥박음
+                    {t.timeline.pulseVol}
                   </span>
                   <input
                     type="range"
@@ -368,7 +385,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                         onUpdateAudio({ alarmMuted: !e.target.checked })
                       }
                     />{' '}
-                    장비 알람음
+                    {t.timeline.alarmVol}
                   </span>
                   <input
                     type="range"
@@ -391,7 +408,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                         onUpdateAudio({ sfxMuted: !e.target.checked })
                       }
                     />{' '}
-                    제세동·커프음
+                    {t.timeline.sfxVol}
                   </span>
                   <input
                     type="range"
@@ -415,7 +432,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                       })
                     }
                   />
-                  <span>무수축 시 클래식 '삐—' 연속음 사용</span>
+                  <span>{t.timeline.asystoleFlatlineLabel}</span>
                 </label>
 
                 <label className="mixer-checkbox-row">
@@ -428,7 +445,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                       })
                     }
                   />
-                  <span>영상 파일 녹화 시 오디오 포함</span>
+                  <span>{t.timeline.includeAudioRecLabel}</span>
                 </label>
               </div>
             )}
@@ -443,19 +460,19 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                 type="button"
                 className="btn-record-auto icon-btn"
                 onClick={onStartAutoRecord}
-                title="0초부터 시나리오 끝까지 자동으로 재생·녹화 후 저장"
+                title={t.timeline.autoRecTitle}
               >
                 <Clapperboard size={15} />
-                <span>전체 자동 녹화</span>
+                <span>{t.timeline.autoRecLabel}</span>
               </button>
               <button
                 type="button"
                 className="btn-secondary icon-btn"
                 onClick={onToggleManualRecord}
-                title="현재 위치부터 수동 녹화 시작"
+                title={t.timeline.manualRecTitle}
               >
                 <Video size={15} />
-                <span>수동 녹화</span>
+                <span>{t.timeline.manualRecLabel}</span>
               </button>
             </>
           ) : (
@@ -466,7 +483,9 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
             >
               <Square size={14} />
               <span>
-                {recordingMode === 'auto' ? '자동 녹화 중단 및 저장' : '녹화 정지 및 저장'}
+                {recordingMode === 'auto'
+                  ? t.timeline.stopAutoRecLabel
+                  : t.timeline.stopManualRecLabel}
               </span>
             </button>
           )}
@@ -475,10 +494,10 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
             type="button"
             className="btn-secondary icon-btn"
             onClick={onEnterFullscreen}
-            title="모니터 화면만 전체화면으로 띄우기"
+            title={t.timeline.fullscreenTitle}
           >
             <Maximize2 size={15} />
-            <span>전체화면</span>
+            <span>{t.timeline.fullscreenLabel}</span>
           </button>
         </div>
       </div>

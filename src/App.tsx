@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bot,
   FolderOpen,
+  Globe,
   Sliders,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -18,7 +19,11 @@ import {
   Scenario,
   getScenarioDuration,
 } from './types/vital';
-import { DRAMA_PRESETS } from './presets/dramaPresets';
+import {
+  findDramaPresetById,
+  getDramaPresets,
+  isBuiltInPresetId,
+} from './presets/dramaPresets';
 import {
   AiProviderId,
   DEFAULT_GEMINI_MODEL,
@@ -37,6 +42,12 @@ import { AiAdvisorPanel, AiPanelMode } from './components/AiAdvisorPanel';
 import { DirectorGuidePanel } from './components/DirectorGuidePanel';
 import { MonitorSettingsPanel } from './components/MonitorSettingsPanel';
 import { TimelineEditorPanel } from './components/TimelineEditorPanel';
+import {
+  UiLocale,
+  getGlossaryCategoryLabel,
+  getRhythmLabel,
+  useI18n,
+} from './i18n';
 
 type RightTabId = 'scenarios' | 'ai' | 'guide' | 'settings' | 'editor';
 
@@ -70,11 +81,18 @@ function loadSavedScenarios(): Scenario[] {
 }
 
 export const App: React.FC = () => {
+  const { locale, setLocale, t } = useI18n();
+  const prevLocaleRef = useRef<UiLocale>(locale);
+
   const [savedScenarios, setSavedScenarios] = useState<Scenario[]>(loadSavedScenarios);
-  const [scenario, setScenario] = useState<Scenario>(DRAMA_PRESETS[0]);
-  const [settings, setSettings] = useState<MonitorSettings>(() =>
-    loadJson(LS_SETTINGS_KEY, DEFAULT_MONITOR_SETTINGS)
-  );
+  const [scenario, setScenario] = useState<Scenario>(() => getDramaPresets(locale)[0]);
+  const [settings, setSettings] = useState<MonitorSettings>(() => {
+    const initialPreset = getDramaPresets(locale)[0];
+    return loadJson(LS_SETTINGS_KEY, {
+      ...DEFAULT_MONITOR_SETTINGS,
+      patientName: initialPreset.patientDefault.name,
+    });
+  });
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     loadJson(LS_AUDIO_KEY, DEFAULT_AUDIO_SETTINGS)
   );
@@ -130,7 +148,7 @@ export const App: React.FC = () => {
   const [seekTargetSec, setSeekTargetSec] = useState<number>(0);
   const [seekVersion, setSeekVersion] = useState<number>(0);
   const [currentVitals, setCurrentVitals] = useState<EvaluatedVitals>(() =>
-    evaluateScenarioAtTime(DRAMA_PRESETS[0], 0)
+    evaluateScenarioAtTime(getDramaPresets(locale)[0], 0)
   );
 
   // Right sidebar active tab (default to Scenarios so presets & AI scenarios are immediately visible)
@@ -174,6 +192,37 @@ export const App: React.FC = () => {
   useEffect(() => {
     audioEngineRef.current?.setActiveTheme(settings.themeId);
   }, [settings.themeId]);
+
+  // Seamlessly swap active built-in preset & uncustomized default patient name when UI locale switches
+  useEffect(() => {
+    const prevLocale = prevLocaleRef.current;
+    if (prevLocale === locale) return;
+    prevLocaleRef.current = locale;
+
+    const oldPreset = findDramaPresetById(scenario.id, prevLocale);
+    const nextPreset = findDramaPresetById(scenario.id, locale);
+    if (nextPreset) {
+      setScenario(nextPreset);
+      setSettings((prev) => {
+        const shouldSwapName =
+          Boolean(oldPreset) &&
+          prev.patientName.trim() === oldPreset!.patientDefault.name;
+        const shouldSwitchMonitorLang = locale === 'en' && prev.language === 'ko';
+        if (!shouldSwapName && !shouldSwitchMonitorLang) return prev;
+        return {
+          ...prev,
+          ...(shouldSwapName
+            ? { patientName: nextPreset.patientDefault.name }
+            : {}),
+          ...(shouldSwitchMonitorLang ? { language: 'en' } : {}),
+        };
+      });
+    } else if (locale === 'en') {
+      setSettings((prev) =>
+        prev.language === 'ko' ? { ...prev, language: 'en' } : prev
+      );
+    }
+  }, [locale, scenario.id]);
 
   // Persist settings cleanly
   useEffect(() => {
@@ -294,7 +343,7 @@ export const App: React.FC = () => {
   const stopAndDownloadRecording = useCallback(async () => {
     if (!recorderRef.current) return;
     try {
-      const result = await recorderRef.current.stop();
+      const result = await recorderRef.current.stop(locale);
       const slug = scenario.id.replace(/[^a-zA-Z0-9_-]/g, '');
       const watchKind = MONITOR_THEMES[settings.themeId].isWatch;
       const ratio = watchKind
@@ -304,16 +353,14 @@ export const App: React.FC = () => {
           : '16x9';
       const filename = `vitalstage-${slug}-${ratio}.${result.extension}`;
       downloadBlob(result.blob, filename);
-      showToast(`영상 파일 저장 완료 (${filename})`);
+      showToast(t.toasts.videoSaved(filename));
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : '영상 저장 중 오류가 발생했습니다.'
-      );
+      showToast(err instanceof Error ? err.message : t.toasts.videoSaveError);
     } finally {
       setIsRecording(false);
       setRecordingMode(null);
     }
-  }, [scenario.id, settings.aspectRatio, settings.themeId, showToast]);
+  }, [locale, scenario.id, settings.aspectRatio, settings.themeId, showToast, t.toasts]);
 
   const handleTogglePlay = useCallback(() => {
     audioEngineRef.current?.ensureInitialized();
@@ -391,18 +438,18 @@ export const App: React.FC = () => {
           ...prev.filter((s) => s.id !== generated.id),
         ]);
         applyScenario(generated, true);
-        showToast(`"${generated.title}" 시나리오가 [시나리오] 탭에 저장되었습니다!`);
+        showToast(t.toasts.scenarioSaved(generated.title));
       } else {
         applyScenario(generated, true);
-        showToast(`시나리오 "${generated.title}" 적용 완료!`);
+        showToast(t.toasts.scenarioApplied(generated.title));
       }
     },
-    [applyScenario, showToast]
+    [applyScenario, showToast, t.toasts]
   );
 
   const handleScenarioRevised = useCallback(
     (revised: Scenario, overwriteExisting: boolean) => {
-      const isBuiltIn = DRAMA_PRESETS.some((p) => p.id === scenario.id);
+      const isBuiltIn = isBuiltInPresetId(scenario.id);
       if (overwriteExisting && !isBuiltIn) {
         const merged: Scenario = {
           ...revised,
@@ -416,7 +463,7 @@ export const App: React.FC = () => {
             : [merged, ...prev];
         });
         applyScenario(merged, false);
-        showToast(`"${merged.title}" 시나리오가 AI 검수 내용으로 업데이트되었습니다!`);
+        showToast(t.toasts.scenarioUpdatedAi(merged.title));
       } else {
         const savedCopy: Scenario = {
           ...revised,
@@ -425,19 +472,19 @@ export const App: React.FC = () => {
         };
         setSavedScenarios((prev) => [savedCopy, ...prev]);
         applyScenario(savedCopy, false);
-        showToast(`수정본 "${savedCopy.title}"이(가) [시나리오] 탭에 저장되었습니다!`);
+        showToast(t.toasts.scenarioRevisedSaved(savedCopy.title));
       }
     },
-    [applyScenario, scenario.createdBy, scenario.id, showToast]
+    [applyScenario, scenario.createdBy, scenario.id, showToast, t.toasts]
   );
 
   const handleImportScenario = useCallback(
     (imported: Scenario) => {
       setSavedScenarios((prev) => [imported, ...prev]);
       applyScenario(imported, true);
-      showToast(`시나리오 "${imported.title}" 불러오기 완료`);
+      showToast(t.toasts.scenarioImported(imported.title));
     },
-    [applyScenario, showToast]
+    [applyScenario, showToast, t.toasts]
   );
 
   const handleTimeUpdate = useCallback(
@@ -475,19 +522,17 @@ export const App: React.FC = () => {
     setIsPlaying(true);
 
     try {
-      const { formatLabel } = recorder.start(canvas, audioTrack);
+      const { formatLabel } = recorder.start(canvas, audioTrack, locale);
       recStartMsRef.current = Date.now();
       setRecordingFormatLabel(formatLabel);
       setRecordingMode('auto');
       setIsRecording(true);
-      showToast(`전체 자동 녹화 시작 (${formatLabel} · 끝나면 자동 저장됩니다)`);
+      showToast(t.toasts.autoRecStarted(formatLabel));
     } catch (err) {
       setLoop(prevLoopBeforeAutoRecRef.current);
-      showToast(
-        err instanceof Error ? err.message : '녹화를 시작할 수 없습니다.'
-      );
+      showToast(err instanceof Error ? err.message : t.toasts.recStartError);
     }
-  }, [audioSettings.includeAudioInRecording, loop, showToast]);
+  }, [audioSettings.includeAudioInRecording, locale, loop, showToast, t.toasts]);
 
   const handleToggleManualRecord = useCallback(() => {
     if (isRecording) {
@@ -509,25 +554,25 @@ export const App: React.FC = () => {
       : null;
 
     try {
-      const { formatLabel } = recorder.start(canvas, audioTrack);
+      const { formatLabel } = recorder.start(canvas, audioTrack, locale);
       recStartMsRef.current = Date.now();
       setRecordingFormatLabel(formatLabel);
       setRecordingMode('manual');
       setIsRecording(true);
       if (!isPlaying) setIsPlaying(true);
-      showToast(`수동 녹화 시작 (${formatLabel})`);
+      showToast(t.toasts.manualRecStarted(formatLabel));
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : '녹화를 시작할 수 없습니다.'
-      );
+      showToast(err instanceof Error ? err.message : t.toasts.recStartError);
     }
   }, [
     audioSettings.includeAudioInRecording,
     isPlaying,
     isRecording,
+    locale,
     recordingMode,
     showToast,
     stopAndDownloadRecording,
+    t.toasts,
   ]);
 
   const handleEnterFullscreen = useCallback(async () => {
@@ -539,9 +584,9 @@ export const App: React.FC = () => {
         await el.requestFullscreen();
       }
     } catch {
-      showToast('브라우저에서 전체화면 전환이 차단되었습니다.');
+      showToast(t.toasts.fullscreenBlocked);
     }
-  }, [showToast]);
+  }, [showToast, t.toasts]);
 
   const handleExitFullscreen = useCallback(async () => {
     try {
@@ -557,21 +602,22 @@ export const App: React.FC = () => {
     (id: string) => {
       setSavedScenarios((prev) => prev.filter((s) => s.id !== id));
       if (scenario.id === id) {
-        applyScenario(DRAMA_PRESETS[0], true);
+        applyScenario(getDramaPresets(locale)[0], true);
       }
-      showToast('저장된 시나리오를 삭제했습니다.');
+      showToast(t.toasts.scenarioDeleted);
     },
-    [applyScenario, scenario.id, showToast]
+    [applyScenario, locale, scenario.id, showToast, t.toasts]
   );
 
   const handleDuplicateToSaved = useCallback(
     (source: Scenario) => {
+      const suffix = t.toasts.copySuffix;
       const copy: Scenario = {
         ...source,
         id: `custom-${Date.now()}`,
-        title: source.title.includes('(복사본)')
+        title: source.title.includes(suffix)
           ? source.title
-          : `${source.title} (복사본)`,
+          : `${source.title} ${suffix}`,
         createdBy: 'custom',
         stages: source.stages.map((st, idx) => ({
           ...st,
@@ -586,9 +632,9 @@ export const App: React.FC = () => {
       };
       setSavedScenarios((prev) => [copy, ...prev]);
       applyScenario(copy, false);
-      showToast(`"${copy.title}" 시나리오가 [시나리오] 탭에 저장되었습니다.`);
+      showToast(t.toasts.scenarioDuplicated(copy.title));
     },
-    [applyScenario, showToast]
+    [applyScenario, showToast, t.toasts]
   );
 
   const handleJumpToStage = (stageIdx: number) => {
@@ -599,20 +645,21 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateScenarioInline = (updated: Scenario) => {
-    const isBuiltInPreset = DRAMA_PRESETS.some((p) => p.id === updated.id);
+    const isBuiltInPreset = isBuiltInPresetId(updated.id);
     if (isBuiltInPreset) {
       // Fork built-in preset into saved scenarios so edits persist cleanly in the Scenarios tab
+      const suffix = t.toasts.editedSuffix;
       const forked: Scenario = {
         ...updated,
         id: `custom-${Date.now()}`,
-        title: updated.title.includes('(편집본)')
+        title: updated.title.includes(suffix)
           ? updated.title
-          : `${updated.title} (편집본)`,
+          : `${updated.title} ${suffix}`,
         createdBy: 'custom',
       };
       setScenario(forked);
       setSavedScenarios((prev) => [forked, ...prev]);
-      showToast('편집 내용이 [시나리오] 탭에 자동 저장되었습니다.');
+      showToast(t.toasts.editsAutoSaved);
       return;
     }
 
@@ -639,7 +686,7 @@ export const App: React.FC = () => {
             </div>
             <div>
               <div className="brand-name">VitalStage</div>
-              <div className="brand-sub">메디컬 드라마 고증 바이탈 모니터 스튜디오</div>
+              <div className="brand-sub">{t.meta.brandSub}</div>
             </div>
           </div>
 
@@ -647,27 +694,51 @@ export const App: React.FC = () => {
             type="button"
             className="topbar-active-scenario"
             onClick={() => setActiveTab('scenarios')}
-            title="우측 [시나리오] 탭 열기"
+            title={t.topbar.openScenariosTooltip}
           >
             <FolderOpen size={14} className="accent-icon" />
             <span className="active-sc-cat">
-              {scenario.createdBy === 'ai' ? '★ AI' : scenario.category}
+              {scenario.createdBy === 'ai' ? t.topbar.aiTag : scenario.category}
             </span>
             <span className="active-sc-title">{scenario.title}</span>
-            <span className="active-sc-hint">변경</span>
+            <span className="active-sc-hint">{t.topbar.changeHint}</span>
           </button>
 
           <div className="topbar-status-pills">
             <span className="meta-pill">
               {MONITOR_THEMES[settings.themeId].isWatch
-                ? '1080×1080 워치'
+                ? t.topbar.watchRes
                 : settings.aspectRatio === '16:9'
                   ? '1920×1080'
                   : '1280×960'}
             </span>
             <span className="meta-pill">
-              {settings.language === 'ko' ? '한글 표기' : '영문 표준'}
+              {settings.language === 'ko'
+                ? t.topbar.monitorLangKo
+                : t.topbar.monitorLangEn}
             </span>
+            <div
+              className="lang-switcher"
+              role="group"
+              aria-label={t.meta.langSwitchTooltip}
+              title={t.meta.langSwitchTooltip}
+            >
+              <Globe size={12} className="lang-globe-icon" />
+              <button
+                type="button"
+                className={locale === 'ko' ? 'active' : ''}
+                onClick={() => setLocale('ko')}
+              >
+                KO
+              </button>
+              <button
+                type="button"
+                className={locale === 'en' ? 'active' : ''}
+                onClick={() => setLocale('en')}
+              >
+                EN
+              </button>
+            </div>
           </div>
         </header>
 
@@ -738,7 +809,7 @@ export const App: React.FC = () => {
               >
                 <FolderOpen size={15} />
                 <span>
-                  시나리오
+                  {t.tabs.scenarios}
                   {savedScenarios.length > 0 && (
                     <em className="tab-count-dot">{savedScenarios.length}</em>
                   )}
@@ -752,7 +823,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('ai')}
               >
                 <Bot size={15} />
-                <span>AI 인터뷰</span>
+                <span>{t.tabs.ai}</span>
               </button>
               <button
                 type="button"
@@ -762,7 +833,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('guide')}
               >
                 <BookOpen size={15} />
-                <span>해설·큐시트</span>
+                <span>{t.tabs.guide}</span>
               </button>
               <button
                 type="button"
@@ -772,7 +843,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('settings')}
               >
                 <Sliders size={15} />
-                <span>모니터</span>
+                <span>{t.tabs.settings}</span>
               </button>
               <button
                 type="button"
@@ -782,7 +853,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab('editor')}
               >
                 <SlidersHorizontal size={15} />
-                <span>편집</span>
+                <span>{t.tabs.editor}</span>
               </button>
             </nav>
 
@@ -872,21 +943,22 @@ export const App: React.FC = () => {
 
       {/* Dedicated Clean Print / PDF Cue Sheet Layout */}
       <div className="print-sheet">
-        <h1>VitalStage 촬영용 바이탈 모니터 큐시트 & 의학 고증 가이드</h1>
+        <h1>{t.print.title}</h1>
         <div className="print-meta">
-          <strong>{scenario.title}</strong> · 환자: {settings.patientName} (
-          {settings.patientMeta}) · 총 {Math.round(getScenarioDuration(scenario))}초
+          <strong>{scenario.title}</strong> · {t.print.patientLabel}{' '}
+          {settings.patientName} ({settings.patientMeta}) ·{' '}
+          {t.print.totalSec(Math.round(getScenarioDuration(scenario)))}
         </div>
         <p className="print-synopsis">{scenario.synopsis}</p>
 
-        <h2>1. 시간대별 타임라인 큐시트</h2>
+        <h2>{t.print.section1Title}</h2>
         <table className="print-table">
           <thead>
             <tr>
-              <th>시간</th>
-              <th>구간 / 리듬</th>
-              <th>주요 수치</th>
-              <th>해설 및 배우/연출 큐</th>
+              <th>{t.print.colTime}</th>
+              <th>{t.print.colStageRhythm}</th>
+              <th>{t.print.colVitals}</th>
+              <th>{t.print.colNotesCue}</th>
             </tr>
           </thead>
           <tbody>
@@ -900,7 +972,7 @@ export const App: React.FC = () => {
                     {sp.index + 1}. {sp.stage.title}
                   </strong>
                   <br />
-                  {RHYTHM_CATALOG[sp.stage.vitals.rhythm].nameKo} (
+                  {getRhythmLabel(sp.stage.vitals.rhythm, locale)} (
                   {RHYTHM_CATALOG[sp.stage.vitals.rhythm].shortLabel})
                 </td>
                 <td>
@@ -913,7 +985,7 @@ export const App: React.FC = () => {
                   {sp.stage.clinicalNote}
                   {sp.stage.actorCue && (
                     <div className="print-cue">
-                      <strong>큐:</strong> {sp.stage.actorCue}
+                      <strong>{t.print.cuePrefix}</strong> {sp.stage.actorCue}
                     </div>
                   )}
                 </td>
@@ -924,7 +996,7 @@ export const App: React.FC = () => {
 
         {scenario.directorNotes.length > 0 && (
           <>
-            <h2>2. 제작진 · 배우 의학 고증 포인트</h2>
+            <h2>{t.print.section2Title}</h2>
             <ul>
               {scenario.directorNotes.map((n, i) => (
                 <li key={i}>{n}</li>
@@ -935,14 +1007,18 @@ export const App: React.FC = () => {
 
         {scenario.glossary.length > 0 && (
           <>
-            <h2>3. 등장 의학용어 해설</h2>
+            <h2>{t.print.section3Title}</h2>
             {scenario.glossary.map((g, i) => (
               <div key={i} className="print-glossary-item">
                 <strong>
-                  {g.term} [{g.category}]
+                  {g.term} [{getGlossaryCategoryLabel(g.category, locale)}]
                 </strong>
                 : {g.summary}
-                {g.dramaTip && <div>→ 촬영 팁: {g.dramaTip}</div>}
+                {g.dramaTip && (
+                  <div>
+                    {t.print.tipPrefix} {g.dramaTip}
+                  </div>
+                )}
               </div>
             ))}
           </>

@@ -12,6 +12,7 @@ import { WaveformSynthesizer } from '../engine/waveformSynthesizer';
 import { MonitorCanvasRenderer } from '../renderer/monitorCanvasRenderer';
 import { MONITOR_THEMES } from '../renderer/themes';
 import { MonitorAudioEngine } from '../audio/monitorAudio';
+import { useI18n } from '../i18n';
 
 interface MonitorViewportProps {
   scenario: Scenario;
@@ -62,6 +63,7 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
   onTogglePlay,
   onExitFullscreen,
 }) => {
+  const { t } = useI18n();
   const synthRef = useRef<WaveformSynthesizer>(new WaveformSynthesizer());
   const rendererRef = useRef<MonitorCanvasRenderer>(new MonitorCanvasRenderer());
 
@@ -285,7 +287,9 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
           <div className="rec-overlay-badge">
             <Radio size={14} className="rec-dot" />
             <span>
-              {recordingMode === 'auto' ? '자동 녹화 중' : 'REC'}{' '}
+              {recordingMode === 'auto'
+                ? t.viewport.autoRecording
+                : t.viewport.recShort}{' '}
               {formatRec(recordingElapsedSec)} · {recordingFormatLabel}
             </span>
           </div>
@@ -301,10 +305,10 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
               type="button"
               className="audio-unlock-badge"
               onClick={onUnlockAudio}
-              title="브라우저 자동재생 정책으로 새로고침 직후에는 첫 클릭 후 사운드가 재생됩니다."
+              title={t.viewport.unlockAudioTooltip}
             >
               <Volume2 size={14} />
-              <span>클릭하여 사운드 켜기</span>
+              <span>{t.viewport.unlockAudioLabel}</span>
             </button>
           )}
       </div>
@@ -316,19 +320,19 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
             type="button"
             className="btn-ghost"
             onClick={onTogglePlay}
-            title="재생 / 일시정지 (Space)"
+            title={t.viewport.playPauseTitle}
           >
             {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-            <span>{isPlaying ? '일시정지' : '재생'}</span>
+            <span>{isPlaying ? t.viewport.pause : t.viewport.play}</span>
           </button>
           <button
             type="button"
             className="btn-ghost"
             onClick={onExitFullscreen}
-            title="전체화면 종료 (ESC)"
+            title={t.viewport.exitFullscreenTitle}
           >
             <Minimize2 size={15} />
-            <span>나가기 (ESC)</span>
+            <span>{t.viewport.exitFullscreen}</span>
           </button>
         </div>
       )}

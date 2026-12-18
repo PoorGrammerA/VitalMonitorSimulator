@@ -20,6 +20,7 @@ export interface RhythmInfo {
   pulseless: boolean;
   defaultHr: number;
   description: string;
+  descriptionEn: string;
 }
 
 export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
@@ -32,6 +33,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 75,
     description: '규칙적인 P-QRS-T 파형이 나타나는 정상 심장 리듬',
+    descriptionEn: 'Normal cardiac rhythm with regular P-QRS-T complexes',
   },
   SINUS_TACHY: {
     id: 'SINUS_TACHY',
@@ -42,6 +44,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 128,
     description: '통증·출혈·발열·저산소증 등에 대한 보상 반응으로 빨라진 정상 리듬',
+    descriptionEn: 'Rapid sinus rhythm compensating for pain, hemorrhage, fever, or hypoxia',
   },
   SINUS_BRADY: {
     id: 'SINUS_BRADY',
@@ -52,6 +55,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 46,
     description: '분당 60회 미만으로 느리게 뛰는 동율동',
+    descriptionEn: 'Slow sinus rhythm below 60 beats per minute',
   },
   AFIB: {
     id: 'AFIB',
@@ -62,6 +66,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 118,
     description: 'P파가 사라지고 R-R 간격이 불규칙하게(Irregularly Irregular) 뛰는 부정맥',
+    descriptionEn: 'Absent P waves with an irregularly irregular ventricular rhythm',
   },
   SVT: {
     id: 'SVT',
@@ -72,6 +77,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 192,
     description: '분당 160~220회로 매우 빠르고 규칙적인 좁은 QRS 빈맥 (아데노신 적응증)',
+    descriptionEn: 'Very fast, regular narrow-QRS tachycardia at 160–220 bpm (adenosine-responsive)',
   },
   VTACH: {
     id: 'VTACH',
@@ -82,6 +88,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 185,
     description: '넓고 기이한 QRS가 빠르게 연속되는 위험 부정맥 (무맥성 시 즉시 제세동)',
+    descriptionEn: 'Rapid wide-complex ventricular arrhythmia (shockable if pulseless)',
   },
   VFIB: {
     id: 'VFIB',
@@ -92,6 +99,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: true,
     defaultHr: 0,
     description: '심실이 불규칙하게 떨기만 해 혈액 박출이 중단된 치명적 심정지 리듬 (제세동 최우선 적응증)',
+    descriptionEn: 'Chaotic ventricular quivering with zero cardiac output (primary shockable arrest rhythm)',
   },
   PEA: {
     id: 'PEA',
@@ -102,26 +110,29 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: true,
     defaultHr: 52,
     description: '심전도 파형은 보이지만 실제 심장 수축·맥박·혈압이 없는 심정지 상태 (제세동 비적응증)',
+    descriptionEn: 'Organized ECG electrical trace without mechanical pulse or blood pressure (non-shockable)',
   },
   ASYSTOLE: {
     id: 'ASYSTOLE',
     nameKo: '무수축 (심정지 평탄선)',
-    nameEn: 'Asystole',
+    nameEn: 'Asystole (Flatline)',
     shortLabel: 'ASYSTOLE',
     shockable: false,
     pulseless: true,
     defaultHr: 0,
     description: '심장의 전기적 활동이 완전히 소실된 평탄선 (제세동 대상 아님 — CPR과 에피네프린 시행)',
+    descriptionEn: 'Complete absence of cardiac electrical activity (non-shockable — CPR & epinephrine)',
   },
   STEMI: {
     id: 'STEMI',
     nameKo: '급성 심근경색 (ST 상승)',
-    nameEn: 'ST-Elevation MI',
+    nameEn: 'ST-Elevation MI (STEMI)',
     shortLabel: 'STEMI',
     shockable: false,
     pulseless: false,
     defaultHr: 106,
     description: '관상동맥 폐색으로 QRS 직후 ST 분절이 특징적으로 상승한 심근경색 파형',
+    descriptionEn: 'Coronary occlusion producing hallmark ST-segment elevation after the QRS complex',
   },
   AV_BLOCK_3: {
     id: 'AV_BLOCK_3',
@@ -132,6 +143,7 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     pulseless: false,
     defaultHr: 36,
     description: '심방(P파)과 심실(느린 넓은 QRS)이 서로 연결되지 않고 따로 뛰는 서맥 부정맥',
+    descriptionEn: 'Complete AV dissociation where P waves and slow wide QRS complexes fire independently',
   },
 };
 
@@ -200,7 +212,17 @@ export interface ScenarioStage {
 
 export interface MedicalTermGlossaryItem {
   term: string;
-  category: '리듬' | '처치' | '지표' | '장비' | '질환';
+  category:
+    | '리듬'
+    | '처치'
+    | '지표'
+    | '장비'
+    | '질환'
+    | 'Rhythm'
+    | 'Intervention'
+    | 'Metric'
+    | 'Equipment'
+    | 'Condition';
   summary: string;
   dramaTip?: string;
 }
@@ -258,14 +280,18 @@ export const DISPLAY_PROFILES: Record<
   {
     id: Exclude<DisplayProfileId, 'custom'>;
     labelKo: string;
+    labelEn: string;
     description: string;
+    descriptionEn: string;
     channels: ChannelVisibility;
   }
 > = {
   ambulance: {
     id: 'ambulance',
     labelKo: '구급차 / 미니멀형',
+    labelEn: 'Ambulance / Minimal',
     description: 'ECG · SpO₂ · NIBP 3종만 깔끔하게 표시 (클로즈업·구급차 씬 최적화)',
+    descriptionEn: 'Clean 3-parameter view: ECG, SpO₂, and NIBP (ideal for EMS & close-ups)',
     channels: {
       ecg: true,
       abp: false,
@@ -279,7 +305,9 @@ export const DISPLAY_PROFILES: Record<
   ward: {
     id: 'ward',
     labelKo: '일반 병동형',
+    labelEn: 'General Ward',
     description: 'ECG · SpO₂ · NIBP · RESP 기본 4종 감시',
+    descriptionEn: 'Standard 4-parameter ward monitoring: ECG, SpO₂, NIBP, RESP',
     channels: {
       ecg: true,
       abp: false,
@@ -293,7 +321,9 @@ export const DISPLAY_PROFILES: Record<
   er: {
     id: 'er',
     labelKo: '응급실 표준형',
+    labelEn: 'ER Standard',
     description: 'ECG · SpO₂ · NIBP · RESP · TEMP 5종 감시',
+    descriptionEn: '5-parameter emergency department layout: ECG, SpO₂, NIBP, RESP, TEMP',
     channels: {
       ecg: true,
       abp: false,
@@ -307,7 +337,9 @@ export const DISPLAY_PROFILES: Record<
   icu: {
     id: 'icu',
     labelKo: '중환자실 / 수술실 풀버전',
+    labelEn: 'ICU / OR Full Suite',
     description: 'ECG · ABP(동맥압) · SpO₂ · EtCO₂ · RESP · NIBP · TEMP 전체 표시',
+    descriptionEn: 'All 7 parameters including invasive ABP & EtCO₂ capnography',
     channels: {
       ecg: true,
       abp: true,
@@ -321,7 +353,9 @@ export const DISPLAY_PROFILES: Record<
   smartwatch: {
     id: 'smartwatch',
     labelKo: '스마트워치 헬스형',
+    labelEn: 'Smartwatch Health',
     description: 'ECG(1유도) · SpO₂ · 혈압 · 호흡수 (EtCO₂·ABP 제외, 개별 토글 가능)',
+    descriptionEn: 'Single-lead ECG, SpO₂, BP & RESP (EtCO₂ & invasive ABP excluded)',
     channels: {
       ecg: true,
       abp: false,

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
@@ -11,12 +11,12 @@ import {
   Upload,
 } from 'lucide-react';
 import {
-  DISPLAY_PROFILES,
   RHYTHM_CATALOG,
   Scenario,
   getScenarioDuration,
 } from '../types/vital';
-import { DRAMA_PRESETS } from '../presets/dramaPresets';
+import { getDramaPresets } from '../presets/dramaPresets';
+import { formatDurationShort, getProfileLabel, useI18n } from '../i18n';
 
 interface ScenariosPanelProps {
   activeScenario: Scenario;
@@ -30,11 +30,7 @@ interface ScenariosPanelProps {
   onOpenGuideTab: () => void;
 }
 
-function fmtDur(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return m > 0 ? `${m}분 ${s}초` : `${s}초`;
-}
+const ALL_CATEGORY_KEY = '__ALL__';
 
 export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
   activeScenario,
@@ -47,20 +43,27 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
   onOpenAiRevise,
   onOpenGuideTab,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<string>('전체');
+  const { locale, t } = useI18n();
+  const presets = useMemo(() => getDramaPresets(locale), [locale]);
+  const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORY_KEY);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Reset filter to All when switching UI language so categories match localized labels
+  useEffect(() => {
+    setSelectedCategory(ALL_CATEGORY_KEY);
+  }, [locale]);
+
   const categories = useMemo(() => {
-    const set = new Set<string>(['전체']);
-    DRAMA_PRESETS.forEach((p) => set.add(p.category));
+    const set = new Set<string>([ALL_CATEGORY_KEY]);
+    presets.forEach((p) => set.add(p.category));
     return Array.from(set);
-  }, []);
+  }, [presets]);
 
   const filteredPresets = useMemo(() => {
-    if (selectedCategory === '전체') return DRAMA_PRESETS;
-    return DRAMA_PRESETS.filter((p) => p.category === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === ALL_CATEGORY_KEY) return presets;
+    return presets.filter((p) => p.category === selectedCategory);
+  }, [presets, selectedCategory]);
 
   const handleExportJson = (sc: Scenario, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -88,7 +91,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
           !Array.isArray(parsed.stages) ||
           parsed.stages.length === 0
         ) {
-          throw new Error('유효한 VitalStage 시나리오 JSON 파일이 아닙니다.');
+          throw new Error(t.scenarios.invalidJsonError);
         }
         onImportScenario({
           ...parsed,
@@ -97,9 +100,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
         });
       } catch (err) {
         setImportError(
-          err instanceof Error
-            ? err.message
-            : 'JSON 파일을 불러오지 못했습니다.'
+          err instanceof Error ? err.message : t.scenarios.importFailError
         );
       }
     };
@@ -110,11 +111,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
   const renderScenarioCard = (sc: Scenario, isSaved: boolean) => {
     const isActive = activeScenario.id === sc.id;
     const totalSec = getScenarioDuration(sc);
-    const profLabel =
-      sc.recommendedProfile !== 'custom' &&
-      DISPLAY_PROFILES[sc.recommendedProfile]
-        ? DISPLAY_PROFILES[sc.recommendedProfile].labelKo
-        : '커스텀';
+    const profLabel = getProfileLabel(sc.recommendedProfile, locale);
 
     const uniqueRhythms = Array.from(
       new Set(sc.stages.map((st) => RHYTHM_CATALOG[st.vitals.rhythm].shortLabel))
@@ -142,7 +139,9 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
                   sc.createdBy === 'ai' ? 'ai' : 'custom'
                 }`}
               >
-                {sc.createdBy === 'ai' ? '★ AI 생성' : '내 시나리오'}
+                {sc.createdBy === 'ai'
+                  ? t.scenarios.aiOriginBadge
+                  : t.scenarios.myScenarioBadge}
               </span>
             ) : (
               <span className="cat-badge">{sc.category}</span>
@@ -150,12 +149,13 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
             <span className="sc-profile-badge">{profLabel}</span>
             {isActive && (
               <span className="sc-active-badge">
-                <CheckCircle2 size={11} /> 재생 중
+                <CheckCircle2 size={11} /> {t.scenarios.playingBadge}
               </span>
             )}
           </div>
           <span className="muted-xs">
-            {fmtDur(totalSec)} · {sc.stages.length}구간
+            {formatDurationShort(totalSec, locale)} ·{' '}
+            {t.scenarios.stagesUnit(sc.stages.length)}
           </span>
         </div>
 
@@ -177,13 +177,13 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
                 <button
                   type="button"
                   className="btn-text-xs"
-                  title="이 시나리오를 AI로 검수·수정"
+                  title={t.scenarios.aiReviewTooltip}
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenAiRevise(sc);
                   }}
                 >
-                  <Bot size={12} /> AI 검수
+                  <Bot size={12} /> {t.scenarios.aiReviewBtn}
                 </button>
                 <button
                   type="button"
@@ -193,14 +193,14 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
                     onOpenGuideTab();
                   }}
                 >
-                  <BookOpen size={12} /> 큐시트
+                  <BookOpen size={12} /> {t.scenarios.cueSheetBtn}
                 </button>
               </>
             )}
             <button
               type="button"
               className="btn-icon-inline"
-              title="내 시나리오로 복제 저장"
+              title={t.scenarios.duplicateTooltip}
               onClick={(e) => {
                 e.stopPropagation();
                 onDuplicateToSaved(sc);
@@ -211,7 +211,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
             <button
               type="button"
               className="btn-icon-inline"
-              title="JSON 파일로 내보내기"
+              title={t.scenarios.exportTooltip}
               onClick={(e) => handleExportJson(sc, e)}
             >
               <Download size={12} />
@@ -220,7 +220,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
               <button
                 type="button"
                 className="btn-icon-inline danger"
-                title="저장된 시나리오 삭제"
+                title={t.scenarios.deleteTooltip}
                 onClick={(e) => {
                   e.stopPropagation();
                   onDeleteSavedScenario(sc.id);
@@ -244,14 +244,14 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
           className="btn-primary btn-sm"
           onClick={onOpenAiTab}
         >
-          <Bot size={14} /> AI 인터뷰로 새 시나리오 만들기
+          <Bot size={14} /> {t.scenarios.newWithAiBtn}
         </button>
         <button
           type="button"
           className="btn-secondary btn-sm"
           onClick={() => fileInputRef.current?.click()}
         >
-          <Upload size={14} /> JSON 불러오기
+          <Upload size={14} /> {t.scenarios.importJsonBtn}
         </button>
         <input
           ref={fileInputRef}
@@ -268,17 +268,16 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
       <div className="scenarios-section">
         <div className="card-head-row">
           <div className="section-mini-title">
-            <Sparkles size={14} /> AI 생성 / 내 저장 시나리오 (
-            {savedScenarios.length})
+            <Sparkles size={14} /> {t.scenarios.savedSectionTitle(savedScenarios.length)}
           </div>
         </div>
 
         {savedScenarios.length === 0 ? (
           <div className="empty-saved-box">
             <p>
-              아직 저장된 맞춤 시나리오가 없습니다. <strong>[AI 인터뷰]</strong>
-              에서 새 장면을 만들거나, 아래 프리셋을 복제·편집하면 이곳에 자동
-              저장됩니다.
+              {t.scenarios.emptySavedPrefix}
+              <strong>{t.scenarios.emptySavedHighlight}</strong>
+              {t.scenarios.emptySavedSuffix}
             </p>
           </div>
         ) : (
@@ -291,8 +290,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
       {/* Section 2: Built-in Medically Accurate Presets */}
       <div className="scenarios-section">
         <div className="section-mini-title">
-          <FolderOpen size={14} /> 내장 의학 고증 드라마 프리셋 (
-          {DRAMA_PRESETS.length}종 · API 키 불필요)
+          <FolderOpen size={14} /> {t.scenarios.presetsSectionTitle(presets.length)}
         </div>
 
         <div className="category-filter-row">
@@ -305,7 +303,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
               }`}
               onClick={() => setSelectedCategory(cat)}
             >
-              {cat}
+              {cat === ALL_CATEGORY_KEY ? t.scenarios.allCategory : cat}
             </button>
           ))}
         </div>

@@ -1,3 +1,5 @@
+import { TRANSLATIONS, UiLocale } from '../i18n/translations';
+
 export interface RecordingResult {
   blob: Blob;
   mimeType: string;
@@ -72,10 +74,11 @@ export class CanvasVideoRecorder {
 
   public start(
     canvas: HTMLCanvasElement,
-    audioTrack: MediaStreamTrack | null
+    audioTrack: MediaStreamTrack | null,
+    locale: UiLocale = 'ko'
   ): { formatLabel: string } {
     if (typeof MediaRecorder === 'undefined') {
-      throw new Error('현재 브라우저에서는 MediaRecorder 영상 녹화를 지원하지 않습니다.');
+      throw new Error(TRANSLATIONS[locale].recorder.unsupportedError);
     }
 
     const canvasStream = canvas.captureStream(60);
@@ -108,10 +111,10 @@ export class CanvasVideoRecorder {
     return { formatLabel: best.label };
   }
 
-  public stop(): Promise<RecordingResult> {
+  public stop(locale: UiLocale = 'ko'): Promise<RecordingResult> {
     return new Promise((resolve, reject) => {
       if (!this.recorder) {
-        reject(new Error('녹화가 진행 중이 아닙니다.'));
+        reject(new Error(TRANSLATIONS[locale].recorder.notRecordingError));
         return;
       }
       const rec = this.recorder;
@@ -129,7 +132,7 @@ export class CanvasVideoRecorder {
       rec.onerror = () => {
         this.cleanupTracks();
         this.recorder = null;
-        reject(new Error('영상 녹화 중 오류가 발생했습니다.'));
+        reject(new Error(TRANSLATIONS[locale].recorder.recordingError));
       };
       if (rec.state !== 'inactive') {
         rec.stop();

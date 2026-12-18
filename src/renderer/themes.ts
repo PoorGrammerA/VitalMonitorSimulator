@@ -16,7 +16,9 @@ export interface MonitorTheme {
   name: string;
   defaultBrandText: string;
   homageNote: string;
+  homageNoteEn: string;
   description: string;
+  descriptionEn: string;
   bg: string;
   headerBg: string;
   footerBg: string;
@@ -58,7 +60,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'MediVue MX',
     defaultBrandText: 'MediVue MP70',
     homageNote: 'Philips IntelliVue MP70 실측 배치',
+    homageNoteEn: 'Philips IntelliVue MP70 Authentic Layout',
     description: '회색 상단 바 · 테두리 없는 좌측 정렬 대형 수치 · 마젠타 NBP · 하단 밝은 회색/노랑/파랑 소프트키',
+    descriptionEn: 'Gray status bar · borderless left-aligned large numerics · magenta NBP · yellow/white/blue 3D softkeys',
     bg: '#040608',
     headerBg: '#646c76',
     footerBg: '#1c2026',
@@ -98,7 +102,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'PulseScope TS',
     defaultBrandText: 'PulseScope TS',
     homageNote: 'Nihon Kohden LifeScope TS 실측 배치',
+    homageNoteEn: 'Nihon Kohden LifeScope TS Authentic Layout',
     description: '좌측 고밀도 수치 칼럼 · 우측 파형 반전 배치 · 좌상단 코발트 블루 버튼 · 우상단 알람 박스/시계',
+    descriptionEn: 'Flipped left-numerics / right-waveforms layout · top-left cobalt tabs · top-right alarm banner & clock',
     bg: '#000000',
     headerBg: '#06080c',
     footerBg: '#06080c',
@@ -138,7 +144,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'SireVue SC7000',
     defaultBrandText: 'SireVue SC 7000',
     homageNote: 'Siemens SC 7000 (Infinity) 실측 배치',
+    homageNoteEn: 'Siemens SC 7000 (Infinity) Authentic Layout',
     description: 'L자형 파라미터 박스 · 하단 4칸 스틸블루 그리드 · 흰색 맥파/노랑 CO₂ · 알람 시 박스 전체 노랑/빨강 반전',
+    descriptionEn: 'L-shaped steel-blue parameter grid · white pleth & yellow CO₂ · full-box yellow/red alarm inversion',
     bg: '#040608',
     headerBg: '#05080c',
     footerBg: '#1b2b40',
@@ -178,7 +186,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'CareView B8',
     defaultBrandText: 'CareView B850',
     homageNote: 'GE CARESCAPE B850 실측 배치',
+    homageNoteEn: 'GE CARESCAPE B850 Authentic Layout',
     description: '순흑 파형 · 우측 실버블루 그라데이션 헤더 수치 칼럼 · 노란색 SpO₂ · 하단 민트/블루/노랑 소프트키',
+    descriptionEn: 'Pure-black traces · metallic silver-blue header columns · yellow SpO₂ · mint/periwinkle/yellow softkeys',
     bg: '#020406',
     headerBg: '#06090e',
     footerBg: '#0c121c',
@@ -218,7 +228,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'VitalWave N12',
     defaultBrandText: 'VitalWave N12',
     homageNote: 'Mindray BeneVision N12 실측 배치',
+    homageNoteEn: 'Mindray BeneVision N12 Authentic Layout',
     description: '슬림 다크 상단 바 · 테두리 없는 좌측 정렬 대형 수치(SpO₂ 수직 바·알람 단일숫자 반전) · 하단 10종 메탈릭 아이콘 키',
+    descriptionEn: 'Slim dark bar · vertical SpO₂ pulse bar · single-digit alarm highlight · 10 metallic bottom icon keys',
     bg: '#080a0d',
     headerBg: '#232830',
     footerBg: '#1b1f26',
@@ -258,7 +270,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'RescuePulse X',
     defaultBrandText: 'RescuePulse X',
     homageNote: 'ZOLL X Series 구급차·제세동기 실측 배치',
+    homageNoteEn: 'ZOLL X Series EMS Defibrillator Layout',
     description: '좌측 세로 아이콘 바 · 우측 컬러 리본 파라미터 칼럼(HR/NIBP/Resp/SpO₂/Temp) · CPR 시 실시간 압박 깊이/속도/PPI 대시보드',
+    descriptionEn: 'Left icon rail · color-ribbon right stack · live Real CPR Help depth/rate/PPI dashboard during CPR',
     bg: '#020406',
     headerBg: '#090d12',
     footerBg: '#0b1016',
@@ -298,7 +312,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'OrbitWatch Round',
     defaultBrandText: 'OrbitWatch Health',
     homageNote: '원형 스마트워치 (Galaxy / Pixel Watch 스타일)',
+    homageNoteEn: 'Round Smartwatch (Galaxy / Pixel Watch Style)',
     description: '원형 AMOLED 워치 화면 — 1유도 ECG · SpO₂ · 광학 혈압 · 호흡수 · 긴급 이상 알림 (EtCO₂·ABP 제외)',
+    descriptionEn: 'Round AMOLED face — Lead-I ECG, SpO₂, optical BP, RESP & emergency alerts (no EtCO₂/ABP)',
     bg: '#000000',
     headerBg: '#0b0f14',
     footerBg: '#0b0f14',
@@ -339,7 +355,9 @@ export const MONITOR_THEMES: Record<ThemeId, MonitorTheme> = {
     name: 'PulseWatch Square',
     defaultBrandText: 'PulseWatch Ultra',
     homageNote: '사각 스마트워치 (Apple Watch / Huawei D2 스타일)',
+    homageNoteEn: 'Square Smartwatch (Apple Watch / Huawei D2 Style)',
     description: '사각 라운드 AMOLED 워치 화면 — 1유도 ECG 앱 카드 · SpO₂ 링 게이지 · 커프 혈압 · 호흡수/체온',
+    descriptionEn: 'Rounded-square AMOLED — Lead-I ECG card, SpO₂ ring gauge, cuff BP, RESP & skin temp',
     bg: '#000000',
     headerBg: '#0e1116',
     footerBg: '#0e1116',

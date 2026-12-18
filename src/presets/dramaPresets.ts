@@ -1,4 +1,6 @@
 import { Scenario } from '../types/vital';
+import type { UiLocale } from '../i18n/translations';
+import { DRAMA_PRESETS_EN } from './dramaPresetsEn';
 
 const NO_ARTIFACTS = {
   cprActive: false,
@@ -939,3 +941,18 @@ export const DRAMA_PRESETS: Scenario[] = [
     ],
   },
 ];
+
+export function getDramaPresets(locale: UiLocale): Scenario[] {
+  return locale === 'en' ? DRAMA_PRESETS_EN : DRAMA_PRESETS;
+}
+
+export function findDramaPresetById(
+  id: string,
+  locale: UiLocale
+): Scenario | undefined {
+  return getDramaPresets(locale).find((p) => p.id === id);
+}
+
+export function isBuiltInPresetId(id: string): boolean {
+  return DRAMA_PRESETS.some((p) => p.id === id);
+}

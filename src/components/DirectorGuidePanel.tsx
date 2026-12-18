@@ -18,6 +18,12 @@ import {
   getScenarioDuration,
 } from '../types/vital';
 import { getStageSpans } from '../engine/scenarioEvaluator';
+import {
+  getEventLabel,
+  getGlossaryCategoryLabel,
+  getRhythmLabel,
+  useI18n,
+} from '../i18n';
 
 interface DirectorGuidePanelProps {
   scenario: Scenario;
@@ -42,6 +48,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
   onUpdateScenario,
   onOpenAiRevise,
 }) => {
+  const { locale, t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
@@ -85,44 +92,46 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
 
   const buildPlainTextGuide = (): string => {
     const lines: string[] = [
-      `[VitalStage 촬영용 바이탈 모니터 큐시트 & 의학 고증 가이드]`,
-      `제목: ${scenario.title}`,
-      `환자 설정: ${scenario.patientDefault.name} (${scenario.patientDefault.sex}/${scenario.patientDefault.age}세, ${scenario.patientDefault.room}) · ${scenario.patientDefault.diagnosis}`,
-      `총 길이: ${fmtSec(totalSec)} (${scenario.stages.length}구간)`,
+      t.guide.plainHeader,
+      `${t.guide.plainTitlePrefix} ${scenario.title}`,
+      `${t.guide.plainPatientPrefix} ${scenario.patientDefault.name} (${scenario.patientDefault.sex}/${t.guide.plainAgeUnit(scenario.patientDefault.age)}, ${scenario.patientDefault.room}) · ${scenario.patientDefault.diagnosis}`,
+      `${t.guide.plainLengthPrefix} ${fmtSec(totalSec)} (${t.scenarios.stagesUnit(scenario.stages.length)})`,
       '',
-      '■ 시나리오 개요',
+      t.guide.plainSynopsisHead,
       scenario.synopsis,
       '',
-      '■ 시간대별 타임라인 큐시트',
+      t.guide.plainTimelineHead,
     ];
 
     spans.forEach((sp) => {
       const v = sp.stage.vitals;
-      const rName = RHYTHM_CATALOG[v.rhythm].nameKo;
+      const rName = getRhythmLabel(v.rhythm, locale);
       lines.push(
         `[${fmtSec(sp.startSec)} ~ ${fmtSec(sp.endSec)}] ${sp.index + 1}. ${sp.stage.title} (${rName})`
       );
       lines.push(
-        `  - 지표: HR ${v.hr} / SpO2 ${v.spo2}% / ABP ${v.abpSys}/${v.abpDia} / RR ${v.rr} / EtCO2 ${v.etco2}${
-          sp.stage.artifacts.cprActive ? ' [CPR 압박 중]' : ''
-        }${sp.stage.artifacts.ecgLeadOff ? ' [ECG 전극 탈락]' : ''}`
+        `${t.guide.plainVitalsPrefix} HR ${v.hr} / SpO2 ${v.spo2}% / ABP ${v.abpSys}/${v.abpDia} / RR ${v.rr} / EtCO2 ${v.etco2}${
+          sp.stage.artifacts.cprActive ? t.guide.plainCprTag : ''
+        }${sp.stage.artifacts.ecgLeadOff ? t.guide.plainLeadOffTag : ''}`
       );
-      lines.push(`  - 해설: ${sp.stage.clinicalNote}`);
+      lines.push(`${t.guide.plainNotePrefix} ${sp.stage.clinicalNote}`);
       if (sp.stage.actorCue) {
-        lines.push(`  - 연출/배우 큐: ${sp.stage.actorCue}`);
+        lines.push(`${t.guide.plainCuePrefix} ${sp.stage.actorCue}`);
       }
     });
 
     if (scenario.directorNotes.length > 0) {
-      lines.push('', '■ 연출·배우 의학 고증 체크포인트');
+      lines.push('', t.guide.plainDirectorHead);
       scenario.directorNotes.forEach((n, i) => lines.push(`${i + 1}. ${n}`));
     }
 
     if (scenario.glossary.length > 0) {
-      lines.push('', '■ 등장 의학용어 해설');
+      lines.push('', t.guide.plainGlossaryHead);
       scenario.glossary.forEach((g) => {
-        lines.push(`• ${g.term} [${g.category}]: ${g.summary}`);
-        if (g.dramaTip) lines.push(`  → 촬영 팁: ${g.dramaTip}`);
+        lines.push(
+          `• ${g.term} [${getGlossaryCategoryLabel(g.category, locale)}]: ${g.summary}`
+        );
+        if (g.dramaTip) lines.push(`${t.guide.plainTipPrefix} ${g.dramaTip}`);
       });
     }
 
@@ -160,12 +169,12 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
       try {
         const parsed = JSON.parse(String(reader.result)) as Scenario;
         if (!parsed || !Array.isArray(parsed.stages) || parsed.stages.length === 0) {
-          throw new Error('유효한 VitalStage 시나리오 JSON 파일이 아닙니다.');
+          throw new Error(t.guide.invalidJsonError);
         }
         onImportScenario({ ...parsed, id: `imported-${Date.now()}` });
       } catch (err) {
         setImportError(
-          err instanceof Error ? err.message : 'JSON 파일 불러오기에 실패했습니다.'
+          err instanceof Error ? err.message : t.guide.importFailError
         );
       }
     };
@@ -181,10 +190,10 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
           type="button"
           className="btn-primary btn-sm"
           onClick={onOpenAiRevise}
-          title="현재 시나리오를 AI(원하는 Gemini 모델)로 의학 고증 검수 또는 자연어 수정"
+          title={t.guide.aiReviseTooltip}
         >
           <Bot size={14} />
-          <span>AI 검수·수정</span>
+          <span>{t.guide.aiReviseBtn}</span>
         </button>
         <button
           type="button"
@@ -192,7 +201,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
           onClick={() => void handleCopyText()}
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          <span>{copied ? '복사됨!' : '복사'}</span>
+          <span>{copied ? t.guide.copiedBtn : t.guide.copyBtn}</span>
         </button>
         <button
           type="button"
@@ -200,7 +209,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
           onClick={() => window.print()}
         >
           <Printer size={14} />
-          <span>인쇄</span>
+          <span>{t.guide.printBtn}</span>
         </button>
         <button
           type="button"
@@ -208,7 +217,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
           onClick={handleExportJson}
         >
           <Download size={14} />
-          <span>JSON</span>
+          <span>{t.guide.jsonBtn}</span>
         </button>
         <button
           type="button"
@@ -216,7 +225,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
           onClick={() => fileInputRef.current?.click()}
         >
           <Upload size={14} />
-          <span>열기</span>
+          <span>{t.guide.openBtn}</span>
         </button>
         <input
           ref={fileInputRef}
@@ -234,7 +243,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
         <div className="guide-title-row">
           <span className="cat-badge">{scenario.category}</span>
           <span className="muted-sm">
-            총 {fmtSec(totalSec)} · {scenario.stages.length}단계
+            {t.guide.totalDurationStages(fmtSec(totalSec), scenario.stages.length)}
           </span>
         </div>
         <h3 className="guide-scenario-title">{scenario.title}</h3>
@@ -244,7 +253,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
       {/* Synced Timeline Cue Sheet */}
       <div className="guide-section">
         <div className="section-mini-title">
-          <Clapperboard size={14} /> 재생 연동 타임라인 큐시트 (클릭 이동 · 우측 연필 아이콘으로 바로 수정)
+          <Clapperboard size={14} /> {t.guide.timelineCueTitle}
         </div>
         <div className="cuesheet-list">
           {spans.map((sp) => {
@@ -277,13 +286,13 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                         rInfo.pulseless || rInfo.shockable ? 'critical' : ''
                       }`}
                     >
-                      {rInfo.nameKo} ({rInfo.shortLabel})
+                      {getRhythmLabel(v.rhythm, locale)} ({rInfo.shortLabel})
                     </span>
                     {!isEditing && (
                       <button
                         type="button"
                         className="btn-icon-inline"
-                        title="이 구간 해설·대사 바로 수정"
+                        title={t.guide.editStageTooltip}
                         onClick={(e) =>
                           startInlineEdit(
                             sp.stage.id,
@@ -306,7 +315,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <label className="field-label">
-                      <span>구간 제목</span>
+                      <span>{t.guide.stageTitleLabel}</span>
                       <input
                         type="text"
                         value={draftTitle}
@@ -314,7 +323,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                       />
                     </label>
                     <label className="field-label">
-                      <span>구간 해설</span>
+                      <span>{t.guide.clinicalNoteLabel}</span>
                       <textarea
                         rows={2}
                         value={draftNote}
@@ -322,7 +331,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                       />
                     </label>
                     <label className="field-label">
-                      <span>연출 / 배우 큐</span>
+                      <span>{t.guide.actorCueLabel}</span>
                       <textarea
                         rows={2}
                         value={draftCue}
@@ -338,14 +347,14 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                           setEditingStageId(null);
                         }}
                       >
-                        <X size={12} /> 취소
+                        <X size={12} /> {t.guide.cancelBtn}
                       </button>
                       <button
                         type="button"
                         className="btn-primary btn-xs"
                         onClick={(e) => saveInlineEdit(sp.stage.id, e)}
                       >
-                        <Check size={12} /> 저장
+                        <Check size={12} /> {t.guide.saveBtn}
                       </button>
                     </div>
                   </div>
@@ -363,10 +372,10 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                       </span>
                       <span>EtCO₂ {v.etco2}</span>
                       {sp.stage.artifacts.cprActive && (
-                        <span className="pill-warn">CPR 압박</span>
+                        <span className="pill-warn">{t.guide.cprPill}</span>
                       )}
                       {sp.stage.artifacts.ecgLeadOff && (
-                        <span className="pill-info">전극 탈락</span>
+                        <span className="pill-info">{t.guide.leadOffPill}</span>
                       )}
                     </div>
 
@@ -374,7 +383,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
 
                     {sp.stage.actorCue && (
                       <div className="cue-actor-box">
-                        <strong>연출/배우 큐:</strong> {sp.stage.actorCue}
+                        <strong>{t.guide.actorCuePrefix}</strong> {sp.stage.actorCue}
                       </div>
                     )}
 
@@ -382,7 +391,8 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                       <div className="cue-events-row">
                         {sp.stage.events.map((ev) => (
                           <span key={ev.id} className="cue-event-pill">
-                            +{ev.offsetSec}초 · {ev.labelKo}
+                            {t.guide.eventOffsetSec(ev.offsetSec)} ·{' '}
+                            {getEventLabel(ev, locale)}
                           </span>
                         ))}
                       </div>
@@ -399,7 +409,7 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
       {scenario.directorNotes.length > 0 && (
         <div className="guide-section">
           <div className="section-mini-title">
-            <Stethoscope size={14} /> 제작진·배우 의학 고증 포인트
+            <Stethoscope size={14} /> {t.guide.directorNotesTitle}
           </div>
           <ul className="director-tips-list">
             {scenario.directorNotes.map((tip, idx) => (
@@ -413,14 +423,16 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
       {scenario.glossary.length > 0 && (
         <div className="guide-section">
           <div className="section-mini-title">
-            <BookOpen size={14} /> 등장 의학용어 쉬운 해설
+            <BookOpen size={14} /> {t.guide.glossaryTitle}
           </div>
           <div className="glossary-list">
             {scenario.glossary.map((item, idx) => (
               <div key={idx} className="glossary-card">
                 <div className="glossary-head">
                   <strong>{item.term}</strong>
-                  <span className="glossary-cat">{item.category}</span>
+                  <span className="glossary-cat">
+                    {getGlossaryCategoryLabel(item.category, locale)}
+                  </span>
                 </div>
                 <p className="glossary-summary">{item.summary}</p>
                 {item.dramaTip && (

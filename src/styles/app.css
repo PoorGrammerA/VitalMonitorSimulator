@@ -167,6 +167,46 @@ body,
   border: 1px solid var(--border-subtle);
   padding: 4px 8px;
   border-radius: 99px;
+  white-space: nowrap;
+}
+
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 3px 2px 7px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+
+.lang-globe-icon {
+  color: var(--text-muted);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.lang-switcher button {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 3px 7px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.lang-switcher button:hover {
+  color: var(--text-main);
+}
+
+.lang-switcher button.active {
+  background: var(--accent);
+  color: #031510;
 }
 
 /* Main Split Workspace */
@@ -2002,6 +2042,9 @@ button:disabled {
     height: auto;
     min-height: 100vh;
     overflow: visible;
+  }
+  .topbar-status-pills .meta-pill {
+    display: none;
   }
   .studio-workspace {
     grid-template-columns: 1fr;
