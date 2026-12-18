@@ -712,31 +712,26 @@ export const App: React.FC = () => {
                   ? '1920×1080'
                   : '1280×960'}
             </span>
-            <span className="meta-pill">
-              {settings.language === 'ko'
-                ? t.topbar.monitorLangKo
-                : t.topbar.monitorLangEn}
-            </span>
             <div
               className="lang-switcher"
               role="group"
               aria-label={t.meta.langSwitchTooltip}
               title={t.meta.langSwitchTooltip}
             >
-              <Globe size={12} className="lang-globe-icon" />
+              <Globe size={13} className="lang-globe-icon" />
               <button
                 type="button"
                 className={locale === 'ko' ? 'active' : ''}
                 onClick={() => setLocale('ko')}
               >
-                KO
+                한국어
               </button>
               <button
                 type="button"
                 className={locale === 'en' ? 'active' : ''}
                 onClick={() => setLocale('en')}
               >
-                EN
+                English
               </button>
             </div>
           </div>

@@ -174,7 +174,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 3px 2px 7px;
+  padding: 2px 3px 2px 8px;
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
   border-radius: 99px;
@@ -182,8 +182,8 @@ body,
 }
 
 .lang-globe-icon {
-  color: var(--text-muted);
-  margin-right: 2px;
+  color: var(--accent);
+  margin-right: 3px;
   flex-shrink: 0;
 }
 
@@ -191,12 +191,13 @@ body,
   border: none;
   background: transparent;
   color: var(--text-sub);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', monospace;
-  padding: 3px 7px;
+  font-family: inherit;
+  padding: 4px 9px;
   border-radius: 99px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.15s, color 0.15s;
 }
 
