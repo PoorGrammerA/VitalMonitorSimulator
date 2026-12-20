@@ -126,6 +126,7 @@ export class MonitorAudioEngine {
 
   private settings: AudioSettings | null = null;
   private activeThemeId: ThemeId = 'medivue';
+  private audioPaused = false;
   private alarmCooldown = 0;
   private lastAlarmLevel: AlarmLevel = 'NONE';
   private lastShockTriggeredKey = '';
@@ -141,6 +142,16 @@ export class MonitorAudioEngine {
 
   public setActiveTheme(themeId: ThemeId): void {
     this.activeThemeId = themeId;
+  }
+
+  public setAudioPaused(paused: boolean): void {
+    if (this.audioPaused === paused) return;
+    this.audioPaused = paused;
+    if (paused) {
+      this.updateFlatlineTone(false);
+    } else {
+      this.alarmCooldown = 0.05;
+    }
   }
 
   public getResolvedProfile(): ResolvedSoundProfile {
@@ -405,6 +416,7 @@ export class MonitorAudioEngine {
     if (!this.ctx || this.ctx.state !== 'running') return;
 
     const wantFlatline =
+      !this.audioPaused &&
       Boolean(this.settings?.asystoleFlatlineTone) &&
       vitals.rhythm === 'ASYSTOLE' &&
       !vitals.artifacts.ecgLeadOff &&
@@ -417,7 +429,7 @@ export class MonitorAudioEngine {
       this.alarmCooldown = level === 'NONE' ? 0 : 0.05;
     }
 
-    if (level !== 'NONE' && !wantFlatline) {
+    if (!this.audioPaused && level !== 'NONE' && !wantFlatline) {
       this.alarmCooldown -= dt;
       if (this.alarmCooldown <= 0) {
         const category = this.inferAlarmCategory(vitals);

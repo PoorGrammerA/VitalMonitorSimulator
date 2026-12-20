@@ -1,12 +1,20 @@
 import {
   ActiveAlarm,
   AlarmLevel,
+  AlarmLimits,
+  DEFAULT_ALARM_LIMITS,
   EvaluatedVitals,
+  PatientMode,
   RHYTHM_CATALOG,
   Scenario,
   ScenarioStage,
   getScenarioDuration,
 } from '../types/vital';
+
+export interface EvaluateOptions {
+  patientMode?: PatientMode;
+  alarmLimits?: AlarmLimits;
+}
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -60,8 +68,12 @@ export function getStageSpans(scenario: Scenario): StageSpan[] {
 
 export function evaluateScenarioAtTime(
   scenario: Scenario,
-  rawTimeSec: number
+  rawTimeSec: number,
+  options?: EvaluateOptions
 ): EvaluatedVitals {
+  const patientMode: PatientMode = options?.patientMode ?? 'adult';
+  const limits: AlarmLimits =
+    options?.alarmLimits ?? DEFAULT_ALARM_LIMITS[patientMode];
   const totalDuration = Math.max(1, getScenarioDuration(scenario));
   const timeSec = clamp(rawTimeSec, 0, totalDuration);
   const spans = getStageSpans(scenario);
@@ -253,7 +265,9 @@ export function evaluateScenarioAtTime(
   const hr =
     rhythm === 'VFIB' || rhythm === 'ASYSTOLE'
       ? 0
-      : Math.max(0, Math.round(hrRaw + (hrRaw > 0 ? microHr : 0)));
+      : rhythm === 'PACED'
+        ? Math.max(0, Math.round(hrRaw))
+        : Math.max(0, Math.round(hrRaw + (hrRaw > 0 ? microHr : 0)));
 
   const spo2Raw = lerp(startVitals.spo2, stage.vitals.spo2, spo2Ease);
   const spo2 = clamp(Math.round(spo2Raw), 0, 100);
@@ -369,45 +383,85 @@ export function evaluateScenarioAtTime(
       });
     }
 
-    if (displaySpo2 !== null && displaySpo2 < 85) {
+    // Age-calibrated critical thresholds derived from patientMode + user alarmLimits
+    const spo2Desat = Math.min(
+      limits.spo2Low - 7,
+      patientMode === 'neonate' ? 80 : 85
+    );
+    const hrExtremeHigh = Math.max(
+      limits.hrHigh + (patientMode === 'neonate' ? 30 : patientMode === 'pediatric' ? 35 : 45),
+      patientMode === 'neonate' ? 210 : patientMode === 'pediatric' ? 195 : 165
+    );
+    const hrExtremeLow = Math.max(
+      20,
+      Math.min(
+        limits.hrLow - (patientMode === 'neonate' ? 20 : patientMode === 'pediatric' ? 15 : 10),
+        patientMode === 'neonate' ? 80 : patientMode === 'pediatric' ? 55 : 40
+      )
+    );
+    const abpCritLow = Math.max(
+      20,
+      Math.min(
+        limits.abpSysLow - 15,
+        patientMode === 'neonate' ? 38 : patientMode === 'pediatric' ? 65 : 75
+      )
+    );
+    const mapCritLow = Math.min(
+      Math.round(limits.abpSysLow * 0.62),
+      patientMode === 'neonate' ? 30 : patientMode === 'pediatric' ? 45 : 55
+    );
+    const abpCritHigh = limits.abpSysHigh + 30;
+
+    if (displaySpo2 !== null && displaySpo2 < spo2Desat) {
       alarms.push({
         level: 'HIGH',
         category: 'physiological',
         messageEn: `*** SpO2 DESAT (${displaySpo2}%)`,
         messageKo: `*** 심각한 저산소증 (${displaySpo2}%)`,
       });
-    } else if (displaySpo2 !== null && displaySpo2 < 92) {
+    } else if (displaySpo2 !== null && displaySpo2 < limits.spo2Low) {
       alarms.push({
         level: 'MEDIUM',
         category: 'physiological',
         messageEn: `** SpO2 LOW (${displaySpo2}%)`,
         messageKo: `** 산소포화도 저하 (${displaySpo2}%)`,
       });
+    } else if (
+      displaySpo2 !== null &&
+      limits.spo2High < 100 &&
+      displaySpo2 > limits.spo2High
+    ) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: `** SpO2 HIGH (${displaySpo2}%)`,
+        messageKo: `** 고산소 주의 (${displaySpo2}%)`,
+      });
     }
 
     if (!isPulseless && displayHr !== null) {
-      if (displayHr > 165) {
+      if (displayHr > hrExtremeHigh) {
         alarms.push({
           level: 'HIGH',
           category: 'physiological',
           messageEn: `*** EXTREME TACHY (${displayHr})`,
           messageKo: `*** 극심한 빈맥 (${displayHr} bpm)`,
         });
-      } else if (displayHr < 40) {
+      } else if (displayHr < hrExtremeLow) {
         alarms.push({
           level: 'HIGH',
           category: 'physiological',
           messageEn: `*** EXTREME BRADY (${displayHr})`,
           messageKo: `*** 극심한 서맥 (${displayHr} bpm)`,
         });
-      } else if (displayHr > 120) {
+      } else if (displayHr > limits.hrHigh) {
         alarms.push({
           level: 'MEDIUM',
           category: 'physiological',
           messageEn: `** HR HIGH (${displayHr})`,
           messageKo: `** 빈맥 경고 (${displayHr} bpm)`,
         });
-      } else if (displayHr < 50) {
+      } else if (displayHr < limits.hrLow) {
         alarms.push({
           level: 'MEDIUM',
           category: 'physiological',
@@ -418,21 +472,28 @@ export function evaluateScenarioAtTime(
     }
 
     if (!isPulseless && abpSys > 0) {
-      if (abpSys < 75 || abpMap < 55) {
+      if (abpSys < abpCritLow || abpMap < mapCritLow) {
         alarms.push({
           level: 'HIGH',
           category: 'physiological',
           messageEn: `*** ABP LOW (${abpSys}/${abpDia})`,
           messageKo: `*** 중증 저혈압 (${abpSys}/${abpDia})`,
         });
-      } else if (abpSys < 90) {
+      } else if (abpSys < limits.abpSysLow) {
         alarms.push({
           level: 'MEDIUM',
           category: 'physiological',
           messageEn: `** ABP LOW (${abpSys}/${abpDia})`,
           messageKo: `** 혈압 저하 (${abpSys}/${abpDia})`,
         });
-      } else if (abpSys > 165) {
+      } else if (abpSys > abpCritHigh) {
+        alarms.push({
+          level: 'HIGH',
+          category: 'physiological',
+          messageEn: `*** ABP HIGH (${abpSys}/${abpDia})`,
+          messageKo: `*** 중증 고혈압 (${abpSys}/${abpDia})`,
+        });
+      } else if (abpSys > limits.abpSysHigh) {
         alarms.push({
           level: 'MEDIUM',
           category: 'physiological',
@@ -449,13 +510,45 @@ export function evaluateScenarioAtTime(
         messageEn: '*** APNEA',
         messageKo: '*** 무호흡 (APNEA)',
       });
-    } else if (rr > 28) {
+    } else if (!isPulseless && rr > limits.rrHigh) {
       alarms.push({
         level: 'MEDIUM',
         category: 'physiological',
         messageEn: `** RR HIGH (${rr})`,
         messageKo: `** 빈호흡 (${rr} /min)`,
       });
+    } else if (!isPulseless && rr > 0 && rr < limits.rrLow) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: `** RR LOW (${rr})`,
+        messageKo: `** 서호흡 (${rr} /min)`,
+      });
+    }
+
+    if (!isPulseless && displayEtco2 !== null) {
+      if (displayEtco2 > limits.etco2High + 12) {
+        alarms.push({
+          level: 'HIGH',
+          category: 'physiological',
+          messageEn: `*** EtCO2 HIGH (${displayEtco2})`,
+          messageKo: `*** 고탄산혈증 (${displayEtco2} mmHg)`,
+        });
+      } else if (displayEtco2 > limits.etco2High) {
+        alarms.push({
+          level: 'MEDIUM',
+          category: 'physiological',
+          messageEn: `** EtCO2 HIGH (${displayEtco2})`,
+          messageKo: `** EtCO₂ 상승 (${displayEtco2})`,
+        });
+      } else if (displayEtco2 < Math.max(10, limits.etco2Low - 12)) {
+        alarms.push({
+          level: 'MEDIUM',
+          category: 'physiological',
+          messageEn: `** EtCO2 LOW (${displayEtco2})`,
+          messageKo: `** EtCO₂ 저하 (${displayEtco2})`,
+        });
+      }
     }
 
     if (rhythm === 'STEMI' && alarms.length === 0) {
@@ -464,6 +557,20 @@ export function evaluateScenarioAtTime(
         category: 'physiological',
         messageEn: '** ST ELEVATION',
         messageKo: '** ST 분절 상승 (심근허혈)',
+      });
+    } else if (rhythm === 'HYPERKALEMIA' && !artifacts.ecgLeadOff) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: '** PEAKED T / HYPER-K',
+        messageKo: '** 고칼륨혈증 (Peaked T)',
+      });
+    } else if (rhythm === 'PVC' && !artifacts.ecgLeadOff) {
+      alarms.push({
+        level: 'MEDIUM',
+        category: 'physiological',
+        messageEn: '** FREQUENT PVC',
+        messageKo: '** 빈발 심실조기수축 (PVC)',
       });
     }
   }

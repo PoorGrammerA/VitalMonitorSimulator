@@ -3,12 +3,15 @@ import {
   LayoutRenderArgs,
   WaveChannelKey,
   drawAlarmLamp,
+  drawAudioPauseBadge,
   drawCrtOverlay,
   drawGrid,
   drawWaveformTrace,
   formatClock,
+  formatPauseClock,
   getActiveWaveChannels,
   getParameterAlarmLevel,
+  getPatientModeLabel,
 } from './shared';
 
 /**
@@ -22,7 +25,18 @@ import {
  *   Mint-Green left home key + 9 Periwinkle-Blue glossy keys + Bright Yellow right alarm key!
  */
 export function renderGeLayout(args: LayoutRenderArgs): void {
-  const { ctx, width, height, vitals, settings, theme, isKo, buffers, heartBeatFlash } = args;
+  const {
+    ctx,
+    width,
+    height,
+    vitals,
+    settings,
+    theme,
+    isKo,
+    buffers,
+    heartBeatFlash,
+    audioPauseRemainingSec,
+  } = args;
   const scale = width / 1920;
 
   ctx.save();
@@ -36,7 +50,17 @@ export function renderGeLayout(args: LayoutRenderArgs): void {
   // 2. Bottom Iconic GE Glossy Softkey Strip (Mint-Green | 9 Periwinkle-Blue | Yellow)
   const softkeyH = Math.round(58 * scale);
   const softkeyY = height - softkeyH;
-  drawGeBottomSoftkeys(ctx, 0, softkeyY, width, softkeyH, isKo, scale, theme.fontUi);
+  drawGeBottomSoftkeys(
+    ctx,
+    0,
+    softkeyY,
+    width,
+    softkeyH,
+    isKo,
+    scale,
+    theme.fontUi,
+    audioPauseRemainingSec
+  );
 
   // 3. Top Black Status Strip (Left: Brand/Patient + Alarm Banner | Right: Mode + Crisp Clock)
   const topH = Math.round(54 * scale);
@@ -65,8 +89,23 @@ export function renderGeLayout(args: LayoutRenderArgs): void {
   const patStr = `${settings.patientName || 'PATIENT'}  ${settings.patientMeta || 'ADULT'}`;
   ctx.fillText(patStr, hx, topMidY, waveColW * 0.42);
 
-  // Active Alarm Banner inside upper-center of waveform side
+  // Active Alarm Banner inside upper-center of waveform side (plus Audio Pause pill if active)
   const topAlarm = vitals.alarms[0];
+  if (audioPauseRemainingSec > 0) {
+    const pauseX = topAlarm
+      ? Math.round(waveColW * 0.34)
+      : waveColW - Math.round(280 * scale);
+    drawAudioPauseBadge(
+      ctx,
+      pauseX,
+      topY + Math.round(9 * scale),
+      topH - Math.round(18 * scale),
+      audioPauseRemainingSec,
+      isKo,
+      scale * 0.88,
+      theme.fontUi
+    );
+  }
   if (topAlarm) {
     const blink =
       topAlarm.level === 'HIGH'
@@ -106,7 +145,10 @@ export function renderGeLayout(args: LayoutRenderArgs): void {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#dbe6f4';
   ctx.font = `700 ${Math.round(15 * scale)}px ${theme.fontUi}`;
-  ctx.fillText(isKo ? '성인 감시' : 'Adult', rightColX + Math.round(6 * scale), topY + Math.round(16 * scale));
+  const geModeTxt = isKo
+    ? `${getPatientModeLabel(settings.patientMode, true, 'full')} 감시`
+    : getPatientModeLabel(settings.patientMode, false, 'full');
+  ctx.fillText(geModeTxt, rightColX + Math.round(6 * scale), topY + Math.round(16 * scale));
   ctx.fillStyle = '#8fa4bc';
   ctx.font = `600 ${Math.round(14 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillText(
@@ -375,9 +417,9 @@ function drawGeRightColumn(
         w,
         hdrH,
         isKo ? '심박 HR' : 'HR',
-        '120 / 50',
+        `${settings.alarmLimits.hrHigh} / ${settings.alarmLimits.hrLow}`,
         col,
-        getParameterAlarmLevel('ecg', vitals),
+        getParameterAlarmLevel('ecg', vitals, settings),
         vitals.timeSec,
         theme.fontUi,
         scale
@@ -419,9 +461,9 @@ function drawGeRightColumn(
         w,
         hdrH,
         isKo ? '산소 SpO₂' : 'SpO2',
-        '100 / 92',
+        `${settings.alarmLimits.spo2High} / ${settings.alarmLimits.spo2Low}`,
         col,
-        getParameterAlarmLevel('spo2', vitals),
+        getParameterAlarmLevel('spo2', vitals, settings),
         vitals.timeSec,
         theme.fontUi,
         scale
@@ -453,9 +495,9 @@ function drawGeRightColumn(
         w,
         hdrH,
         isKo ? '동맥압 Art' : 'Art',
-        '160 / 90',
+        `${settings.alarmLimits.abpSysHigh} / ${settings.alarmLimits.abpSysLow}`,
         col,
-        getParameterAlarmLevel('abp', vitals),
+        getParameterAlarmLevel('abp', vitals, settings),
         vitals.timeSec,
         theme.fontUi,
         scale
@@ -483,7 +525,7 @@ function drawGeRightColumn(
         isKo ? '체온 · 호흡' : 'TEMP / RESP',
         '°C · /min',
         '#ffffff',
-        getParameterAlarmLevel('resp', vitals),
+        getParameterAlarmLevel('resp', vitals, settings),
         vitals.timeSec,
         theme.fontUi,
         scale
@@ -533,8 +575,8 @@ function drawGeRightColumn(
         vitals.nibpMeasuring ? `CUFF ${vitals.nibpCuffPressure}` : 'mmHg',
         '#ffffff',
         settings.channels.nibp
-          ? getParameterAlarmLevel('nibp', vitals)
-          : getParameterAlarmLevel('etco2', vitals),
+          ? getParameterAlarmLevel('nibp', vitals, settings)
+          : getParameterAlarmLevel('etco2', vitals, settings),
         vitals.timeSec,
         theme.fontUi,
         scale
@@ -620,7 +662,8 @@ function drawGeBottomSoftkeys(
   h: number,
   isKo: boolean,
   scale: number,
-  fontUi: string
+  fontUi: string,
+  audioPauseRemainingSec: number
 ): void {
   ctx.save();
   ctx.fillStyle = '#070b12';
@@ -632,6 +675,20 @@ function drawGeBottomSoftkeys(
     kind: 'mint' | 'blue' | 'yellow';
     weight: number;
   }
+
+  const pauseKey: GeKey =
+    audioPauseRemainingSec > 0
+      ? {
+          label: isKo ? '일시정지' : 'Paused',
+          sub: formatPauseClock(audioPauseRemainingSec),
+          kind: 'yellow',
+          weight: 0.96,
+        }
+      : {
+          label: isKo ? '음소거' : 'Silence',
+          kind: 'yellow',
+          weight: 0.85,
+        };
 
   const keys: GeKey[] = isKo
     ? [
@@ -645,7 +702,7 @@ function drawGeBottomSoftkeys(
         { label: '처치', sub: '기록', kind: 'blue', weight: 1 },
         { label: '출력', kind: 'blue', weight: 1 },
         { label: '표준', sub: '화면', kind: 'blue', weight: 1 },
-        { label: '음소거', kind: 'yellow', weight: 0.85 },
+        pauseKey,
       ]
     : [
         { label: 'Home', kind: 'mint', weight: 0.78 },
@@ -658,7 +715,7 @@ function drawGeBottomSoftkeys(
         { label: 'Proce-', sub: 'dures', kind: 'blue', weight: 1 },
         { label: 'Print', kind: 'blue', weight: 1 },
         { label: 'Normal', sub: 'Screen', kind: 'blue', weight: 1 },
-        { label: 'Silence', kind: 'yellow', weight: 0.85 },
+        pauseKey,
       ];
 
   const pad = Math.round(5 * scale);

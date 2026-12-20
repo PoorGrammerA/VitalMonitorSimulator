@@ -3,6 +3,7 @@ import {
   LayoutRenderArgs,
   WaveChannelKey,
   drawAlarmLamp,
+  drawAudioPauseBadge,
   drawCrtOverlay,
   drawGrid,
   drawWaveformTrace,
@@ -10,6 +11,7 @@ import {
   formatDateStamp,
   getActiveWaveChannels,
   getParameterAlarmLevel,
+  getPatientModeLabel,
 } from './shared';
 
 /**
@@ -26,7 +28,8 @@ import {
  * - NO on-screen softkeys (real SC 7000 has physical keys on the right bezel)
  */
 export function renderSiemensLayout(args: LayoutRenderArgs): void {
-  const { ctx, width, height, vitals, settings, theme, isKo, buffers } = args;
+  const { ctx, width, height, vitals, settings, theme, isKo, buffers, audioPauseRemainingSec } =
+    args;
   const scale = width / 1920;
 
   ctx.save();
@@ -84,7 +87,7 @@ export function renderSiemensLayout(args: LayoutRenderArgs): void {
   ctx.fillStyle = '#f4f7fb';
   ctx.font = `700 ${Math.round(18 * scale)}px ${theme.fontUi}`;
   ctx.fillText(
-    isKo ? '성인' : 'Adult',
+    getPatientModeLabel(settings.patientMode, isKo, 'full'),
     waveColW - Math.round(18 * scale),
     upperY + floatHeaderH / 2
   );
@@ -129,11 +132,33 @@ export function renderSiemensLayout(args: LayoutRenderArgs): void {
   rightBoxes.forEach((rk, idx) => {
     const by = upperY + idx * rBoxH;
     if (rk === 'ecg') {
-      drawSiemensHrBox(ctx, rightColX, by, rightColW, rBoxH, vitals, theme, isKo, scale);
+      drawSiemensHrBox(ctx, rightColX, by, rightColW, rBoxH, vitals, settings, theme, isKo, scale);
     } else if (rk === 'spo2') {
-      drawSiemensSpo2Box(ctx, rightColX, by, rightColW, rBoxH, vitals, theme, isKo, scale);
+      drawSiemensSpo2Box(
+        ctx,
+        rightColX,
+        by,
+        rightColW,
+        rBoxH,
+        vitals,
+        settings,
+        theme,
+        isKo,
+        scale
+      );
     } else {
-      drawSiemensEtco2Box(ctx, rightColX, by, rightColW, rBoxH, vitals, theme, isKo, scale);
+      drawSiemensEtco2Box(
+        ctx,
+        rightColX,
+        by,
+        rightColW,
+        rBoxH,
+        vitals,
+        settings,
+        theme,
+        isKo,
+        scale
+      );
     }
   });
 
@@ -156,13 +181,57 @@ export function renderSiemensLayout(args: LayoutRenderArgs): void {
     bottomCells.forEach((cell, idx) => {
       const cx = idx * cellW;
       if (cell === 'temp') {
-        drawSiemensTempCell(ctx, cx, bottomRowY, cellW, bottomRowH, vitals, theme, isKo, scale);
+        drawSiemensTempCell(
+          ctx,
+          cx,
+          bottomRowY,
+          cellW,
+          bottomRowH,
+          vitals,
+          settings,
+          theme,
+          isKo,
+          scale
+        );
       } else if (cell === 'resp') {
-        drawSiemensRespCell(ctx, cx, bottomRowY, cellW, bottomRowH, vitals, theme, isKo, scale);
+        drawSiemensRespCell(
+          ctx,
+          cx,
+          bottomRowY,
+          cellW,
+          bottomRowH,
+          vitals,
+          settings,
+          theme,
+          isKo,
+          scale
+        );
       } else if (cell === 'nibp') {
-        drawSiemensNbpCell(ctx, cx, bottomRowY, cellW, bottomRowH, vitals, theme, isKo, scale);
+        drawSiemensNbpCell(
+          ctx,
+          cx,
+          bottomRowY,
+          cellW,
+          bottomRowH,
+          vitals,
+          settings,
+          theme,
+          isKo,
+          scale
+        );
       } else if (cell === 'abp') {
-        drawSiemensArtCell(ctx, cx, bottomRowY, cellW, bottomRowH, vitals, theme, isKo, scale);
+        drawSiemensArtCell(
+          ctx,
+          cx,
+          bottomRowY,
+          cellW,
+          bottomRowH,
+          vitals,
+          settings,
+          theme,
+          isKo,
+          scale
+        );
       }
     });
 
@@ -180,8 +249,20 @@ export function renderSiemensLayout(args: LayoutRenderArgs): void {
     ctx.stroke();
   }
 
-  // 6. Very Bottom Narrow Siemens Status Bar (Left Alarm Strip + Right Dark Steel-Blue Date/Time Bar)
-  drawSiemensBottomStatusBar(ctx, 0, statusY, width, statusH, vitals, settings, theme, isKo, scale);
+  // 6. Very Bottom Narrow Siemens Status Bar (Left Alarm Strip + Audio Pause + Right Dark Steel-Blue Date/Time Bar)
+  drawSiemensBottomStatusBar(
+    ctx,
+    0,
+    statusY,
+    width,
+    statusH,
+    vitals,
+    settings,
+    theme,
+    isKo,
+    scale,
+    audioPauseRemainingSec
+  );
 
   if (settings.crtEffect) {
     drawCrtOverlay(ctx, width, height);
@@ -332,11 +413,12 @@ function drawSiemensHrBox(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('ecg', vitals);
+  const alarmLvl = getParameterAlarmLevel('ecg', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, theme.colors.ecg, vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -356,8 +438,12 @@ function drawSiemensHrBox(
   ctx.textAlign = 'right';
   ctx.font = `700 ${Math.round(16 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillStyle = st.inverted ? st.fg : '#e2e8f0';
-  ctx.fillText('120', x + w - pad, y + pad);
-  ctx.fillText('50', x + w - pad, y + pad + Math.round(22 * scale));
+  ctx.fillText(String(settings.alarmLimits.hrHigh), x + w - pad, y + pad);
+  ctx.fillText(
+    String(settings.alarmLimits.hrLow),
+    x + w - pad,
+    y + pad + Math.round(22 * scale)
+  );
 
   // Giant bold HR digits
   const hrStr = vitals.displayHr !== null ? String(vitals.displayHr) : '---';
@@ -392,11 +478,12 @@ function drawSiemensSpo2Box(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('spo2', vitals);
+  const alarmLvl = getParameterAlarmLevel('spo2', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, theme.colors.spo2, vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -406,7 +493,7 @@ function drawSiemensSpo2Box(
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
   }
 
-  // Upper half: SpO2 + giant value + stacked 100 / 92 limits
+  // Upper half: SpO2 + giant value + stacked limits
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = st.fg;
@@ -416,8 +503,12 @@ function drawSiemensSpo2Box(
   ctx.textAlign = 'right';
   ctx.font = `700 ${Math.round(15 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillStyle = st.inverted ? st.fg : '#cbd5e1';
-  ctx.fillText('100', x + w - pad, y + pad);
-  ctx.fillText('92', x + w - pad, y + pad + Math.round(20 * scale));
+  ctx.fillText(String(settings.alarmLimits.spo2High), x + w - pad, y + pad);
+  ctx.fillText(
+    String(settings.alarmLimits.spo2Low),
+    x + w - pad,
+    y + pad + Math.round(20 * scale)
+  );
 
   const spo2Str = vitals.displaySpo2 !== null ? String(vitals.displaySpo2) : '---';
   ctx.fillStyle = st.fg;
@@ -442,8 +533,8 @@ function drawSiemensSpo2Box(
 
   ctx.font = `700 ${Math.round(14 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillStyle = st.inverted ? st.fg : '#9cb0c4';
-  ctx.fillText('120', x + w - pad, y + h * 0.66);
-  ctx.fillText('50', x + w - pad, y + h * 0.8);
+  ctx.fillText(String(settings.alarmLimits.hrHigh), x + w - pad, y + h * 0.66);
+  ctx.fillText(String(settings.alarmLimits.hrLow), x + w - pad, y + h * 0.8);
 
   ctx.strokeStyle = theme.borderColor;
   ctx.lineWidth = Math.max(1.5, 2 * scale);
@@ -461,11 +552,12 @@ function drawSiemensEtco2Box(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('etco2', vitals);
+  const alarmLvl = getParameterAlarmLevel('etco2', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, theme.colors.etco2, vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -487,8 +579,8 @@ function drawSiemensEtco2Box(
   ctx.textAlign = 'right';
   ctx.font = `700 ${Math.round(15 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillStyle = st.inverted ? st.fg : '#e2e8f0';
-  ctx.fillText('45', x + w - pad, y + Math.round(10 * scale));
-  ctx.fillText('30', x + w - pad, y + Math.round(30 * scale));
+  ctx.fillText(String(settings.alarmLimits.etco2High), x + w - pad, y + Math.round(10 * scale));
+  ctx.fillText(String(settings.alarmLimits.etco2Low), x + w - pad, y + Math.round(30 * scale));
 
   // Giant EtCO2 value
   const co2Str = vitals.displayEtco2 !== null ? String(vitals.displayEtco2) : '---';
@@ -524,11 +616,12 @@ function drawSiemensTempCell(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('temp', vitals);
+  const alarmLvl = getParameterAlarmLevel('temp', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, theme.colors.temp, vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -574,11 +667,12 @@ function drawSiemensRespCell(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('resp', vitals);
+  const alarmLvl = getParameterAlarmLevel('resp', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, theme.colors.resp, vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -600,8 +694,8 @@ function drawSiemensRespCell(
   ctx.textAlign = 'right';
   ctx.fillStyle = st.inverted ? st.fg : '#e2e8f0';
   ctx.font = `700 ${Math.round(15 * scale)}px "JetBrains Mono", monospace`;
-  ctx.fillText('28', x + w - pad, y + Math.round(10 * scale));
-  ctx.fillText('8', x + w - pad, y + Math.round(30 * scale));
+  ctx.fillText(String(settings.alarmLimits.rrHigh), x + w - pad, y + Math.round(10 * scale));
+  ctx.fillText(String(settings.alarmLimits.rrLow), x + w - pad, y + Math.round(30 * scale));
 
   const rrStr = vitals.displayRr !== null ? String(vitals.displayRr) : '---';
   ctx.fillStyle = st.fg;
@@ -624,11 +718,12 @@ function drawSiemensNbpCell(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('nibp', vitals);
+  const alarmLvl = getParameterAlarmLevel('nibp', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, theme.colors.nibp, vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -715,11 +810,12 @@ function drawSiemensArtCell(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
-  const alarmLvl = getParameterAlarmLevel('abp', vitals);
+  const alarmLvl = getParameterAlarmLevel('abp', vitals, settings);
   const st = getSiemensBoxStyle(alarmLvl, '#f4f7fb', vitals.timeSec, theme);
   const pad = Math.round(14 * scale);
 
@@ -730,8 +826,8 @@ function drawSiemensArtCell(
   }
 
   // Exact Siemens_SC_7000.JPG bottom-right ART cell:
-  // Top-left: ART / mmHg, Top-right: giant Systolic (167) + stacked 170/90 limits,
-  // Bottom-left: MAP (106), Bottom-right: Diastolic (69)!
+  // Top-left: ART / mmHg, Top-right: giant Systolic + stacked limits,
+  // Bottom-left: MAP, Bottom-right: Diastolic!
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = st.fg;
@@ -743,8 +839,8 @@ function drawSiemensArtCell(
   ctx.textAlign = 'right';
   ctx.font = `700 ${Math.round(15 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillStyle = st.inverted ? st.fg : '#e2e8f0';
-  ctx.fillText('160', x + w - pad, y + Math.round(10 * scale));
-  ctx.fillText('90', x + w - pad, y + Math.round(30 * scale));
+  ctx.fillText(String(settings.alarmLimits.abpSysHigh), x + w - pad, y + Math.round(10 * scale));
+  ctx.fillText(String(settings.alarmLimits.abpSysLow), x + w - pad, y + Math.round(30 * scale));
 
   const sysStr = vitals.displayAbp ? String(vitals.abpSys) : '---';
   const diaStr = vitals.displayAbp ? String(vitals.abpDia) : '---';
@@ -775,7 +871,8 @@ function drawSiemensBottomStatusBar(
   settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
-  scale: number
+  scale: number,
+  audioPauseRemainingSec: number
 ): void {
   ctx.save();
   // Dark steel-blue full-width footer bar
@@ -826,6 +923,20 @@ function drawSiemensBottomStatusBar(
       `${RHYTHM_CATALOG[vitals.rhythm].shortLabel}  ·  ${settings.sweepSpeed} mm/s`,
       x + Math.round(20 * scale),
       y + h / 2
+    );
+  }
+
+  // Center-right Audio Pause badge when 2-min silence is active
+  if (audioPauseRemainingSec > 0) {
+    drawAudioPauseBadge(
+      ctx,
+      x + leftW + Math.round(12 * scale),
+      y + Math.round(8 * scale),
+      h - Math.round(16 * scale),
+      audioPauseRemainingSec,
+      isKo,
+      scale,
+      theme.fontUi
     );
   }
 

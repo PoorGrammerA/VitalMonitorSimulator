@@ -377,6 +377,12 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                       {sp.stage.artifacts.ecgLeadOff && (
                         <span className="pill-info">{t.guide.leadOffPill}</span>
                       )}
+                      {sp.stage.artifacts.etco2SharkFin && (
+                        <span className="pill-warn">{t.guide.sharkFinPill}</span>
+                      )}
+                      {sp.stage.artifacts.pvcActive && v.rhythm !== 'PVC' && (
+                        <span className="pill-info">{t.guide.pvcPill}</span>
+                      )}
                     </div>
 
                     <p className="cue-note">{sp.stage.clinicalNote}</p>

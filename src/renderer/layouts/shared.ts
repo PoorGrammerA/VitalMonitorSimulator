@@ -1,7 +1,9 @@
 import {
   AlarmLevel,
+  DEFAULT_ALARM_LIMITS,
   EvaluatedVitals,
   MonitorSettings,
+  PatientMode,
   RHYTHM_CATALOG,
 } from '../../types/vital';
 import { MonitorTheme } from '../themes';
@@ -32,6 +34,93 @@ export interface LayoutRenderArgs {
   isKo: boolean;
   buffers: BufferBundle;
   heartBeatFlash: number;
+  audioPauseRemainingSec: number;
+}
+
+export function getPatientModeLabel(
+  mode: PatientMode,
+  isKo: boolean,
+  style: 'full' | 'short' | 'upper' = 'full'
+): string {
+  if (isKo) {
+    if (mode === 'pediatric') return '소아';
+    if (mode === 'neonate') return '신생아';
+    return '성인';
+  }
+  if (style === 'upper') {
+    if (mode === 'pediatric') return 'PEDI';
+    if (mode === 'neonate') return 'NEO';
+    return 'ADULT';
+  }
+  if (style === 'short') {
+    if (mode === 'pediatric') return 'Ped';
+    if (mode === 'neonate') return 'Neo';
+    return 'Adu';
+  }
+  if (mode === 'pediatric') return 'Pediatric';
+  if (mode === 'neonate') return 'Neonate';
+  return 'Adult';
+}
+
+export function formatPauseClock(remainingSec: number): string {
+  const s = Math.max(0, Math.ceil(remainingSec));
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+export function drawAudioPauseBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  h: number,
+  remainingSec: number,
+  isKo: boolean,
+  scale: number,
+  fontUi: string
+): number {
+  if (remainingSec <= 0) return 0;
+  const clock = formatPauseClock(remainingSec);
+  const text = isKo ? `알람 일시정지 ${clock}` : `AUDIO PAUSED ${clock}`;
+
+  ctx.save();
+  ctx.font = `800 ${Math.round(17 * scale)}px ${fontUi}`;
+  const textW = ctx.measureText(text).width;
+  const iconW = Math.round(22 * scale);
+  const padX = Math.round(12 * scale);
+  const w = padX + iconW + Math.round(6 * scale) + textW + padX;
+
+  drawRoundedRect(ctx, x, y, w, h, Math.round(5 * scale));
+  ctx.fillStyle = '#facc15';
+  ctx.fill();
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = Math.max(1, 1.4 * scale);
+  ctx.stroke();
+
+  // Crisp crossed-bell vector icon
+  const icx = x + padX + iconW * 0.45;
+  const icy = y + h * 0.5;
+  const r = Math.min(h * 0.28, 8 * scale);
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = Math.max(1.4, 2 * scale);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(icx, icy - r * 0.15, r * 0.72, Math.PI, 0, false);
+  ctx.lineTo(icx + r * 0.9, icy + r * 0.55);
+  ctx.lineTo(icx - r * 0.9, icy + r * 0.55);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(icx - r * 1.05, icy - r * 0.95);
+  ctx.lineTo(icx + r * 1.05, icy + r * 0.95);
+  ctx.stroke();
+
+  ctx.fillStyle = '#09090b';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + padX + iconW + Math.round(6 * scale), icy + Math.round(0.5 * scale));
+  ctx.restore();
+  return w;
 }
 
 export function drawRoundedRect(
@@ -349,9 +438,33 @@ export function drawWaveformTrace(
  */
 export function getParameterAlarmLevel(
   param: 'ecg' | 'abp' | 'spo2' | 'etco2' | 'resp' | 'nibp' | 'temp',
-  vitals: EvaluatedVitals
+  vitals: EvaluatedVitals,
+  settings?: MonitorSettings
 ): AlarmLevel {
   const rInfo = RHYTHM_CATALOG[vitals.rhythm];
+  const mode = settings?.patientMode ?? 'adult';
+  const lim = settings?.alarmLimits ?? DEFAULT_ALARM_LIMITS[mode];
+  const spo2Desat = Math.min(lim.spo2Low - 7, mode === 'neonate' ? 80 : 85);
+  const hrExtremeHigh = Math.max(
+    lim.hrHigh + (mode === 'neonate' ? 30 : mode === 'pediatric' ? 35 : 45),
+    mode === 'neonate' ? 210 : mode === 'pediatric' ? 195 : 165
+  );
+  const hrExtremeLow = Math.max(
+    20,
+    Math.min(
+      lim.hrLow - (mode === 'neonate' ? 20 : mode === 'pediatric' ? 15 : 10),
+      mode === 'neonate' ? 80 : mode === 'pediatric' ? 55 : 40
+    )
+  );
+  const abpCritLow = Math.max(
+    20,
+    Math.min(
+      lim.abpSysLow - 15,
+      mode === 'neonate' ? 38 : mode === 'pediatric' ? 65 : 75
+    )
+  );
+  const abpCritHigh = lim.abpSysHigh + 30;
+
   if (param === 'ecg') {
     if (vitals.artifacts.ecgLeadOff) return 'LOW';
     if (
@@ -363,16 +476,25 @@ export function getParameterAlarmLevel(
     ) {
       return 'HIGH';
     }
-    if (vitals.displayHr !== null && (vitals.displayHr >= 140 || vitals.displayHr <= 42)) {
+    if (
+      vitals.displayHr !== null &&
+      (vitals.displayHr >= hrExtremeHigh || vitals.displayHr <= hrExtremeLow)
+    ) {
       return 'HIGH';
     }
     if (
       vitals.displayHr !== null &&
-      (vitals.displayHr > 120 || vitals.displayHr < 50)
+      (vitals.displayHr > lim.hrHigh || vitals.displayHr < lim.hrLow)
     ) {
       return 'MEDIUM';
     }
-    if (vitals.rhythm === 'STEMI' || vitals.rhythm === 'SVT' || vitals.rhythm === 'AFIB') {
+    if (
+      vitals.rhythm === 'STEMI' ||
+      vitals.rhythm === 'SVT' ||
+      vitals.rhythm === 'AFIB' ||
+      vitals.rhythm === 'HYPERKALEMIA' ||
+      vitals.rhythm === 'PVC'
+    ) {
       return 'MEDIUM';
     }
     return 'NONE';
@@ -380,32 +502,53 @@ export function getParameterAlarmLevel(
   if (param === 'spo2') {
     if (vitals.artifacts.spo2SensorOff) return 'LOW';
     if (vitals.displaySpo2 === null) return vitals.pulseless ? 'HIGH' : 'LOW';
-    if (vitals.displaySpo2 < 85) return 'HIGH';
-    if (vitals.displaySpo2 < 92) return 'MEDIUM';
+    if (vitals.displaySpo2 < spo2Desat) return 'HIGH';
+    if (
+      vitals.displaySpo2 < lim.spo2Low ||
+      (lim.spo2High < 100 && vitals.displaySpo2 > lim.spo2High)
+    ) {
+      return 'MEDIUM';
+    }
     return 'NONE';
   }
   if (param === 'abp') {
     if (!vitals.displayAbp) return vitals.pulseless ? 'HIGH' : 'NONE';
-    if (vitals.abpSys < 75 || vitals.abpSys > 190) return 'HIGH';
-    if (vitals.abpSys < 90 || vitals.abpSys > 160) return 'MEDIUM';
+    if (vitals.abpSys < abpCritLow || vitals.abpSys > abpCritHigh) return 'HIGH';
+    if (vitals.abpSys < lim.abpSysLow || vitals.abpSys > lim.abpSysHigh) {
+      return 'MEDIUM';
+    }
     return 'NONE';
   }
   if (param === 'nibp') {
     if (vitals.nibpSys <= 0) return 'NONE';
-    if (vitals.nibpSys < 75 || vitals.nibpSys > 190) return 'HIGH';
-    if (vitals.nibpSys < 90 || vitals.nibpSys > 160) return 'MEDIUM';
+    if (vitals.nibpSys < abpCritLow || vitals.nibpSys > abpCritHigh) return 'HIGH';
+    if (vitals.nibpSys < lim.abpSysLow || vitals.nibpSys > lim.abpSysHigh) {
+      return 'MEDIUM';
+    }
     return 'NONE';
   }
   if (param === 'resp') {
     if (vitals.displayRr === null) return 'NONE';
     if (vitals.displayRr === 0) return 'HIGH';
-    if (vitals.displayRr < 8 || vitals.displayRr > 28) return 'MEDIUM';
+    if (vitals.displayRr < lim.rrLow || vitals.displayRr > lim.rrHigh) {
+      return 'MEDIUM';
+    }
     return 'NONE';
   }
   if (param === 'etco2') {
     if (vitals.displayEtco2 === null) return 'NONE';
-    if (vitals.displayEtco2 < 15 || vitals.displayEtco2 > 55) return 'HIGH';
-    if (vitals.displayEtco2 < 30 || vitals.displayEtco2 > 45) return 'MEDIUM';
+    if (
+      vitals.displayEtco2 < Math.max(10, lim.etco2Low - 15) ||
+      vitals.displayEtco2 > lim.etco2High + 12
+    ) {
+      return 'HIGH';
+    }
+    if (
+      vitals.displayEtco2 < lim.etco2Low ||
+      vitals.displayEtco2 > lim.etco2High
+    ) {
+      return 'MEDIUM';
+    }
     return 'NONE';
   }
   if (param === 'temp') {

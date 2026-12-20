@@ -70,6 +70,10 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
       }
       if (patch.rhythm === 'STEMI' && nextVitals.stElevation < 0.3) {
         nextVitals.stElevation = 0.4;
+      } else if (patch.rhythm === 'PACED' && (nextVitals.hr < 50 || nextVitals.hr > 130)) {
+        nextVitals.hr = info.defaultHr;
+      } else if (patch.rhythm === 'HYPERKALEMIA' && nextVitals.hr > 110) {
+        nextVitals.hr = info.defaultHr;
       }
     }
     updateStage({ vitals: nextVitals });
@@ -398,7 +402,7 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               <input
                 type="number"
                 min={0}
-                max={60}
+                max={90}
                 value={stage.vitals.rr}
                 onChange={(e) => updateVitals({ rr: Number(e.target.value) })}
               />
@@ -489,6 +493,26 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                   }
                 />
                 <span>{t.editor.spo2SensorOffLabel}</span>
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(stage.artifacts.etco2SharkFin)}
+                  onChange={(e) =>
+                    updateArtifacts({ etco2SharkFin: e.target.checked })
+                  }
+                />
+                <span>{t.editor.etco2SharkFinLabel}</span>
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(stage.artifacts.pvcActive)}
+                  onChange={(e) =>
+                    updateArtifacts({ pvcActive: e.target.checked })
+                  }
+                />
+                <span>{t.editor.pvcArtifactLabel}</span>
               </label>
             </div>
           </div>

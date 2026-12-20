@@ -31,6 +31,7 @@ interface MonitorViewportProps {
   viewportContainerRef: React.RefObject<HTMLDivElement | null>;
   isFullscreen: boolean;
   audioUnlocked: boolean;
+  audioPauseRemainingSec: number;
   onUnlockAudio: () => void;
   onTimeUpdate: (timeSec: number, vitals: EvaluatedVitals) => void;
   onPlaybackEnded: () => void;
@@ -57,6 +58,7 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
   viewportContainerRef,
   isFullscreen,
   audioUnlocked,
+  audioPauseRemainingSec,
   onUnlockAudio,
   onTimeUpdate,
   onPlaybackEnded,
@@ -70,6 +72,7 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
   const currentTimeRef = useRef<number>(seekTargetSec);
   const scenarioRef = useRef(scenario);
   const settingsRef = useRef(settings);
+  const audioPauseRef = useRef(audioPauseRemainingSec);
   const isPlayingRef = useRef(isPlaying);
   const loopRef = useRef(loop);
   const onTimeUpdateRef = useRef(onTimeUpdate);
@@ -80,20 +83,29 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
 
   scenarioRef.current = scenario;
   settingsRef.current = settings;
+  audioPauseRef.current = audioPauseRemainingSec;
   isPlayingRef.current = isPlaying;
   loopRef.current = loop;
   onTimeUpdateRef.current = onTimeUpdate;
   onPlaybackEndedRef.current = onPlaybackEnded;
 
-  // Apply audio settings immediately
+  // Apply audio settings & 2-minute IEC Audio Pause immediately
   useEffect(() => {
     audioEngine.applySettings(audioSettings);
   }, [audioEngine, audioSettings]);
+
+  useEffect(() => {
+    audioEngine.setAudioPaused(audioPauseRemainingSec > 0);
+  }, [audioEngine, audioPauseRemainingSec]);
 
   // Pre-fill waveform history cleanly whenever scenario or explicit seek changes
   useEffect(() => {
     const sc = scenarioRef.current;
     const set = settingsRef.current;
+    const evalOpts = {
+      patientMode: set.patientMode,
+      alarmLimits: set.alarmLimits,
+    };
     const targetSec = Math.max(0, Math.min(seekTargetSec, getScenarioDuration(sc)));
     currentTimeRef.current = targetSec;
 
@@ -112,19 +124,26 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
     const steps = Math.round(warmupDur / stepDt);
     for (let i = 0; i < steps; i++) {
       const sampleTime = Math.max(0, warmupStart + i * stepDt);
-      const vit = evaluateScenarioAtTime(sc, sampleTime);
+      const vit = evaluateScenarioAtTime(sc, sampleTime, evalOpts);
       const sample = synth.step(vit, stepDt);
       renderer.pushSample(sample, stepDt, set);
     }
 
-    const nowVitals = evaluateScenarioAtTime(sc, targetSec);
+    const nowVitals = evaluateScenarioAtTime(sc, targetSec, evalOpts);
     onTimeUpdateRef.current(targetSec, nowVitals);
 
     const canvas = canvasRef.current;
     if (canvas) {
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        renderer.render(ctx, canvas.width, canvas.height, nowVitals, set);
+        renderer.render(
+          ctx,
+          canvas.width,
+          canvas.height,
+          nowVitals,
+          set,
+          audioPauseRef.current
+        );
       }
     }
   }, [scenario.id, seekVersion, seekTargetSec, audioEngine, canvasRef]);
@@ -143,6 +162,10 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
 
       const sc = scenarioRef.current;
       const set = settingsRef.current;
+      const evalOpts = {
+        patientMode: set.patientMode,
+        alarmLimits: set.alarmLimits,
+      };
       const totalDur = getScenarioDuration(sc);
       const playing = isPlayingRef.current;
 
@@ -165,7 +188,7 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
             }
           }
 
-          const vit = evaluateScenarioAtTime(sc, currentTimeRef.current);
+          const vit = evaluateScenarioAtTime(sc, currentTimeRef.current, evalOpts);
           const sample = synthRef.current.step(vit, stepDt);
           rendererRef.current.pushSample(sample, stepDt, set);
 
@@ -182,7 +205,7 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
         }
       }
 
-      const vitalsNow = evaluateScenarioAtTime(sc, currentTimeRef.current);
+      const vitalsNow = evaluateScenarioAtTime(sc, currentTimeRef.current, evalOpts);
       audioEngine.update(vitalsNow, playing, dt);
 
       const canvas = canvasRef.current;
@@ -201,7 +224,8 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
             canvas.width,
             canvas.height,
             vitalsNow,
-            set
+            set,
+            audioPauseRef.current
           );
         }
       }

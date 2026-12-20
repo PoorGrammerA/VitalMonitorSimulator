@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BellOff,
   Clapperboard,
   Maximize2,
   Pause,
@@ -21,6 +22,7 @@ import {
 } from '../types/vital';
 import { SOUND_PROFILE_LIST } from '../audio/monitorAudio';
 import { getStageSpans } from '../engine/scenarioEvaluator';
+import { formatPauseClock } from '../renderer/layouts/shared';
 import {
   getEventLabel,
   getRhythmLabel,
@@ -36,6 +38,7 @@ interface TimelineControlsProps {
   isPlaying: boolean;
   loop: boolean;
   audioSettings: AudioSettings;
+  audioPauseRemainingSec: number;
   isRecording: boolean;
   recordingMode: 'auto' | 'manual' | null;
   onTogglePlay: () => void;
@@ -45,6 +48,7 @@ interface TimelineControlsProps {
   onEnterFullscreen: () => void;
   onStartAutoRecord: () => void;
   onToggleManualRecord: () => void;
+  onToggleAudioPause: () => void;
   onUpdateAudio: (patch: Partial<AudioSettings>) => void;
   onPreviewSound: (kind: 'pulse' | 'low' | 'medium' | 'high') => void;
 }
@@ -63,6 +67,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   isPlaying,
   loop,
   audioSettings,
+  audioPauseRemainingSec,
   isRecording,
   recordingMode,
   onTogglePlay,
@@ -72,6 +77,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   onEnterFullscreen,
   onStartAutoRecord,
   onToggleManualRecord,
+  onToggleAudioPause,
   onUpdateAudio,
   onPreviewSound,
 }) => {
@@ -109,6 +115,17 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                 {t.timeline.cprCue(currentVitals.artifacts.cprRate)}
               </span>
             )}
+            {currentVitals.artifacts.etco2SharkFin && (
+              <span className="studio-cue-chip warn">
+                {t.timeline.sharkFinCue}
+              </span>
+            )}
+            {currentVitals.artifacts.pvcActive &&
+              currentVitals.rhythm !== 'PVC' && (
+                <span className="studio-cue-chip info">
+                  {t.timeline.pvcCue}
+                </span>
+              )}
             {currentVitals.chargingProgress !== null && (
               <span className="studio-cue-chip charge">
                 {t.timeline.chargingCue(
@@ -450,6 +467,27 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               </div>
             )}
           </div>
+
+          {/* 2-Min IEC Audio Pause (Silences alarm bursts while keeping visual alarms & pulse tone) */}
+          <button
+            type="button"
+            className={`btn-secondary icon-btn audio-pause-btn ${
+              audioPauseRemainingSec > 0 ? 'is-paused' : ''
+            }`}
+            onClick={onToggleAudioPause}
+            title={
+              audioPauseRemainingSec > 0
+                ? t.timeline.audioPauseResumeTitle
+                : t.timeline.audioPauseTitle
+            }
+          >
+            <BellOff size={15} />
+            <span>
+              {audioPauseRemainingSec > 0
+                ? formatPauseClock(audioPauseRemainingSec)
+                : t.timeline.audioPauseLabel}
+            </span>
+          </button>
         </div>
 
         {/* Right: Recording & Fullscreen */}

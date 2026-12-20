@@ -10,11 +10,13 @@ import {
 } from 'lucide-react';
 import {
   AudioSettings,
+  DEFAULT_ALARM_LIMITS,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_MONITOR_SETTINGS,
   DISPLAY_PROFILES,
   EvaluatedVitals,
   MonitorSettings,
+  PatientMode,
   RHYTHM_CATALOG,
   Scenario,
   getScenarioDuration,
@@ -88,10 +90,28 @@ export const App: React.FC = () => {
   const [scenario, setScenario] = useState<Scenario>(() => getDramaPresets(locale)[0]);
   const [settings, setSettings] = useState<MonitorSettings>(() => {
     const initialPreset = getDramaPresets(locale)[0];
-    return loadJson(LS_SETTINGS_KEY, {
+    const fallback: MonitorSettings = {
       ...DEFAULT_MONITOR_SETTINGS,
       patientName: initialPreset.patientDefault.name,
-    });
+      alarmLimits: { ...DEFAULT_ALARM_LIMITS.adult },
+    };
+    const merged = loadJson(LS_SETTINGS_KEY, fallback);
+    const mode: PatientMode =
+      merged.patientMode === 'pediatric' || merged.patientMode === 'neonate'
+        ? merged.patientMode
+        : 'adult';
+    return {
+      ...merged,
+      patientMode: mode,
+      alarmLimits: {
+        ...DEFAULT_ALARM_LIMITS[mode],
+        ...(merged.alarmLimits ?? {}),
+      },
+      channels: {
+        ...DEFAULT_MONITOR_SETTINGS.channels,
+        ...(merged.channels ?? {}),
+      },
+    };
   });
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     loadJson(LS_AUDIO_KEY, DEFAULT_AUDIO_SETTINGS)
@@ -148,8 +168,15 @@ export const App: React.FC = () => {
   const [seekTargetSec, setSeekTargetSec] = useState<number>(0);
   const [seekVersion, setSeekVersion] = useState<number>(0);
   const [currentVitals, setCurrentVitals] = useState<EvaluatedVitals>(() =>
-    evaluateScenarioAtTime(getDramaPresets(locale)[0], 0)
+    evaluateScenarioAtTime(getDramaPresets(locale)[0], 0, {
+      patientMode: settings.patientMode,
+      alarmLimits: settings.alarmLimits,
+    })
   );
+
+  // 2-Minute IEC 60601-1-8 Audio Pause countdown (120s -> 0s)
+  const [audioPauseUntilMs, setAudioPauseUntilMs] = useState<number | null>(null);
+  const [audioPauseRemainingSec, setAudioPauseRemainingSec] = useState<number>(0);
 
   // Right sidebar active tab (default to Scenarios so presets & AI scenarios are immediately visible)
   const [activeTab, setActiveTab] = useState<RightTabId>('scenarios');
@@ -373,7 +400,39 @@ export const App: React.FC = () => {
     });
   }, [currentTimeSec, scenario]);
 
-  // Spacebar toggles play/pause when not typing in form fields
+  // 2-Minute Audio Pause countdown tick
+  useEffect(() => {
+    if (audioPauseUntilMs === null) {
+      setAudioPauseRemainingSec(0);
+      return;
+    }
+    const updateRemaining = () => {
+      const rem = (audioPauseUntilMs - Date.now()) / 1000;
+      if (rem <= 0) {
+        setAudioPauseUntilMs(null);
+        setAudioPauseRemainingSec(0);
+      } else {
+        setAudioPauseRemainingSec(rem);
+      }
+    };
+    updateRemaining();
+    const id = window.setInterval(updateRemaining, 250);
+    return () => window.clearInterval(id);
+  }, [audioPauseUntilMs]);
+
+  const handleToggleAudioPause = useCallback(() => {
+    audioEngineRef.current?.ensureInitialized();
+    setAudioPauseUntilMs((prev) => {
+      if (prev !== null && prev > Date.now()) {
+        showToast(t.toasts.audioPauseResumed);
+        return null;
+      }
+      showToast(t.toasts.audioPauseStarted);
+      return Date.now() + 120_000;
+    });
+  }, [showToast, t.toasts]);
+
+  // Spacebar toggles play/pause, P toggles 2-min Audio Pause when not typing in form fields
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -381,11 +440,14 @@ export const App: React.FC = () => {
       if (e.code === 'Space') {
         e.preventDefault();
         handleTogglePlay();
+      } else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        handleToggleAudioPause();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleTogglePlay]);
+  }, [handleTogglePlay, handleToggleAudioPause]);
 
   const handleSeek = useCallback((sec: number) => {
     audioEngineRef.current?.ensureInitialized();
@@ -419,11 +481,32 @@ export const App: React.FC = () => {
                 channels: { ...DISPLAY_PROFILES[next.recommendedProfile].channels },
               }
             : {};
+
+        // Auto-calibrate Patient Mode & Alarm Limits when switching into or out of Pediatric/Neonate scenarios
+        const targetPatientMode: PatientMode | null = next.recommendedPatientMode
+          ? next.recommendedPatientMode
+          : applyRecommendedProfile && prev.patientMode !== 'adult'
+            ? 'adult'
+            : null;
+        const patientModePatch =
+          targetPatientMode && targetPatientMode !== prev.patientMode
+            ? {
+                patientMode: targetPatientMode,
+                alarmLimits: { ...DEFAULT_ALARM_LIMITS[targetPatientMode] },
+              }
+            : {};
+
+        const ageUnit =
+          next.recommendedPatientMode === 'neonate' && next.patientDefault.age === 0
+            ? 'NEWBORN'
+            : `${next.patientDefault.age}Y`;
+
         return {
           ...prev,
           ...profPatch,
+          ...patientModePatch,
           patientName: next.patientDefault.name,
-          patientMeta: `${next.patientDefault.sex} / ${next.patientDefault.age}Y · ${next.patientDefault.room}`,
+          patientMeta: `${next.patientDefault.sex} / ${ageUnit} · ${next.patientDefault.room}`,
         };
       });
     },
@@ -705,6 +788,18 @@ export const App: React.FC = () => {
           </button>
 
           <div className="topbar-status-pills">
+            {settings.patientMode !== 'adult' && (
+              <button
+                type="button"
+                className={`patient-mode-pill-top ${settings.patientMode}`}
+                onClick={() => setActiveTab('settings')}
+                title={t.settings.patientModeSectionTitle}
+              >
+                {settings.patientMode === 'neonate'
+                  ? t.topbar.patientModeNeonate
+                  : t.topbar.patientModePediatric}
+              </button>
+            )}
             <span className="meta-pill">
               {MONITOR_THEMES[settings.themeId].isWatch
                 ? t.topbar.watchRes
@@ -758,6 +853,7 @@ export const App: React.FC = () => {
               viewportContainerRef={viewportContainerRef}
               isFullscreen={isFullscreen}
               audioUnlocked={audioUnlocked}
+              audioPauseRemainingSec={audioPauseRemainingSec}
               onUnlockAudio={() => {
                 audioEngineRef.current?.ensureInitialized();
               }}
@@ -774,6 +870,7 @@ export const App: React.FC = () => {
               isPlaying={isPlaying}
               loop={loop}
               audioSettings={audioSettings}
+              audioPauseRemainingSec={audioPauseRemainingSec}
               isRecording={isRecording}
               recordingMode={recordingMode}
               onTogglePlay={handleTogglePlay}
@@ -783,6 +880,7 @@ export const App: React.FC = () => {
               onEnterFullscreen={() => void handleEnterFullscreen()}
               onStartAutoRecord={handleStartAutoRecord}
               onToggleManualRecord={handleToggleManualRecord}
+              onToggleAudioPause={handleToggleAudioPause}
               onUpdateAudio={(patch) =>
                 setAudioSettings((prev) => ({ ...prev, ...patch }))
               }

@@ -11,6 +11,7 @@ import {
   drawCrtOverlay,
   drawRoundedRect,
   formatClock,
+  formatPauseClock,
 } from './layouts/shared';
 import { renderPhilipsLayout } from './layouts/philipsLayout';
 import { renderNihonKohdenLayout } from './layouts/nihonKohdenLayout';
@@ -109,17 +110,36 @@ export class MonitorCanvasRenderer {
     width: number,
     height: number,
     vitals: EvaluatedVitals,
-    settings: MonitorSettings
+    settings: MonitorSettings,
+    audioPauseRemainingSec = 0
   ): void {
     const theme = MONITOR_THEMES[settings.themeId] ?? MONITOR_THEMES.medivue;
     const isKo = settings.language === 'ko';
 
     if (theme.isWatch === 'round') {
-      this.renderRoundWatch(ctx, width, height, vitals, settings, theme, isKo);
+      this.renderRoundWatch(
+        ctx,
+        width,
+        height,
+        vitals,
+        settings,
+        theme,
+        isKo,
+        audioPauseRemainingSec
+      );
       return;
     }
     if (theme.isWatch === 'square') {
-      this.renderSquareWatch(ctx, width, height, vitals, settings, theme, isKo);
+      this.renderSquareWatch(
+        ctx,
+        width,
+        height,
+        vitals,
+        settings,
+        theme,
+        isKo,
+        audioPauseRemainingSec
+      );
       return;
     }
 
@@ -139,6 +159,7 @@ export class MonitorCanvasRenderer {
         resp: this.slowBuffers.resp,
       },
       heartBeatFlash: this.heartBeatFlash,
+      audioPauseRemainingSec,
     };
 
     switch (theme.layout) {
@@ -263,7 +284,8 @@ export class MonitorCanvasRenderer {
     vitals: EvaluatedVitals,
     settings: MonitorSettings,
     theme: MonitorTheme,
-    isKo: boolean
+    isKo: boolean,
+    audioPauseRemainingSec = 0
   ): void {
     const cx = width / 2;
     const cy = height / 2;
@@ -411,10 +433,12 @@ export class MonitorCanvasRenderer {
     // Top Clock + Live Status
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = audioPauseRemainingSec > 0 ? '#facc15' : '#e2e8f0';
     ctx.font = `700 ${Math.round(32 * rScale)}px "JetBrains Mono", monospace`;
     ctx.fillText(
-      formatClock(settings, vitals.timeSec).slice(0, 5),
+      audioPauseRemainingSec > 0
+        ? `🔇 ${formatPauseClock(audioPauseRemainingSec)}`
+        : formatClock(settings, vitals.timeSec).slice(0, 5),
       cx,
       cy - Math.round(330 * rScale)
     );
@@ -723,7 +747,8 @@ export class MonitorCanvasRenderer {
     vitals: EvaluatedVitals,
     settings: MonitorSettings,
     theme: MonitorTheme,
-    isKo: boolean
+    isKo: boolean,
+    audioPauseRemainingSec = 0
   ): void {
     const cx = width / 2;
     const cy = height / 2;
@@ -844,10 +869,12 @@ export class MonitorCanvasRenderer {
     ctx.fillText(topLeftLabel, scrX + pad + 8 * ws, curY + 14 * ws);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = audioPauseRemainingSec > 0 ? '#facc15' : '#f8fafc';
     ctx.font = `700 ${Math.round(26 * ws)}px "JetBrains Mono", monospace`;
     ctx.fillText(
-      formatClock(settings, vitals.timeSec).slice(0, 5),
+      audioPauseRemainingSec > 0
+        ? `🔇 ${formatPauseClock(audioPauseRemainingSec)}`
+        : formatClock(settings, vitals.timeSec).slice(0, 5),
       scrX + scrW - pad - 8 * ws,
       curY + 14 * ws
     );

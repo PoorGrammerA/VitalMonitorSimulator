@@ -2,6 +2,7 @@ import { RHYTHM_CATALOG } from '../../types/vital';
 import {
   LayoutRenderArgs,
   drawAlarmLamp,
+  drawAudioPauseBadge,
   drawCrtOverlay,
   drawGrid,
   drawWaveformTrace,
@@ -9,6 +10,7 @@ import {
   formatDateStamp,
   getActiveWaveChannels,
   getParameterAlarmLevel,
+  getPatientModeLabel,
 } from './shared';
 
 /**
@@ -20,7 +22,18 @@ import {
  * - Crisp WHITE bottom EtCO2 capnogram, NO bottom softkey bar
  */
 export function renderNihonKohdenLayout(args: LayoutRenderArgs): void {
-  const { ctx, width, height, vitals, settings, theme, isKo, buffers, heartBeatFlash } = args;
+  const {
+    ctx,
+    width,
+    height,
+    vitals,
+    settings,
+    theme,
+    isKo,
+    buffers,
+    heartBeatFlash,
+    audioPauseRemainingSec,
+  } = args;
   const scale = width / 1920;
 
   ctx.save();
@@ -93,10 +106,11 @@ export function renderNihonKohdenLayout(args: LayoutRenderArgs): void {
     rightW * 0.34
   );
 
+  const modeUpper = getPatientModeLabel(settings.patientMode, isKo, 'upper');
   ctx.fillStyle = '#9ca8b8';
   ctx.font = `600 ${Math.round(15 * scale)}px ${theme.fontUi}`;
   ctx.fillText(
-    `${bedStr}  ·  ${isKo ? '성인' : 'ADULT'}`,
+    `${bedStr}  ·  ${modeUpper}`,
     rightX + Math.round(4 * scale),
     topY + Math.round(34 * scale),
     rightW * 0.34
@@ -108,7 +122,18 @@ export function renderNihonKohdenLayout(args: LayoutRenderArgs): void {
   const alarmBoxH = Math.round(58 * scale);
   const topAlarm = vitals.alarms[0];
 
-  if (topAlarm) {
+  if (audioPauseRemainingSec > 0 && !topAlarm) {
+    drawAudioPauseBadge(
+      ctx,
+      alarmBoxX,
+      topY + Math.round(10 * scale),
+      Math.round(38 * scale),
+      audioPauseRemainingSec,
+      isKo,
+      scale,
+      theme.fontUi
+    );
+  } else if (topAlarm) {
     const blink =
       topAlarm.level === 'HIGH'
         ? Math.sin(vitals.timeSec * Math.PI * 4.5) > -0.25
@@ -150,6 +175,18 @@ export function renderNihonKohdenLayout(args: LayoutRenderArgs): void {
       topY + alarmBoxH / 2,
       alarmBoxW - 18 * scale
     );
+    if (audioPauseRemainingSec > 0) {
+      drawAudioPauseBadge(
+        ctx,
+        rightX + Math.round(4 * scale),
+        topY + rightHeaderH - Math.round(4 * scale),
+        Math.round(28 * scale),
+        audioPauseRemainingSec,
+        isKo,
+        scale * 0.82,
+        theme.fontUi
+      );
+    }
   } else {
     // Calm white-framed LifeScope status box (homage to the crisp white status box at top of LifeScope TS)
     ctx.fillStyle = '#11161f';
@@ -163,7 +200,7 @@ export function renderNihonKohdenLayout(args: LayoutRenderArgs): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      isKo ? '알람 감시 정상 · ADULT' : 'ALARMS ACTIVE · ADULT',
+      isKo ? `알람 감시 정상 · ${modeUpper}` : `ALARMS ACTIVE · ${modeUpper}`,
       alarmBoxX + alarmBoxW / 2,
       topY + alarmBoxH / 2,
       alarmBoxW - 16 * scale
@@ -333,11 +370,12 @@ function drawNihonKohdenLeftNumerics(
   const totalW = blocks.reduce((s, b) => s + b.weight, 0);
   let curY = y;
 
+  const lim = settings.alarmLimits;
   blocks.forEach((blk) => {
     const bh = (h * blk.weight) / totalW;
 
     if (blk.kind === 'hr') {
-      drawNkHrBlock(ctx, x, curY, w, bh, vitals, theme, isKo, scale, heartBeatFlash);
+      drawNkHrBlock(ctx, x, curY, w, bh, vitals, settings, theme, isKo, scale, heartBeatFlash);
     } else if (blk.kind === 'abp') {
       drawNkPressureBlock(
         ctx,
@@ -350,9 +388,9 @@ function drawNihonKohdenLeftNumerics(
         vitals.displayAbp ? `${vitals.abpSys}/` : '---/',
         vitals.displayAbp ? `${vitals.abpDia}` : '---',
         vitals.displayAbp ? `${vitals.abpMap}` : '---',
-        '160',
-        '90',
-        getParameterAlarmLevel('abp', vitals),
+        String(lim.abpSysHigh),
+        String(lim.abpSysLow),
+        getParameterAlarmLevel('abp', vitals, settings),
         vitals.timeSec,
         theme,
         scale
@@ -373,15 +411,15 @@ function drawNihonKohdenLeftNumerics(
         vitals.nibpSys > 0 ? `${vitals.nibpSys}/` : '---/',
         vitals.nibpSys > 0 ? `${vitals.nibpDia}` : '---',
         vitals.nibpMap > 0 ? `${vitals.nibpMap}` : '---',
-        '160',
-        '90',
-        getParameterAlarmLevel('nibp', vitals),
+        String(lim.abpSysHigh),
+        String(lim.abpSysLow),
+        getParameterAlarmLevel('nibp', vitals, settings),
         vitals.timeSec,
         theme,
         scale
       );
     } else if (blk.kind === 'spo2') {
-      drawNkSpo2Block(ctx, x, curY, w, bh, vitals, theme, isKo, scale);
+      drawNkSpo2Block(ctx, x, curY, w, bh, vitals, settings, theme, isKo, scale);
     } else if (blk.kind === 'footer_cluster') {
       drawNkBottomCluster(ctx, x, curY, w, bh, vitals, settings, theme, isKo, scale);
     }
@@ -397,6 +435,7 @@ function drawNkHrBlock(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number,
@@ -404,7 +443,7 @@ function drawNkHrBlock(
 ): void {
   const col = theme.colors.ecg;
   const prCol = theme.colors.abp;
-  const alarmLvl = getParameterAlarmLevel('ecg', vitals);
+  const alarmLvl = getParameterAlarmLevel('ecg', vitals, settings);
 
   ctx.save();
   if (alarmLvl === 'HIGH' || alarmLvl === 'MEDIUM') {
@@ -433,12 +472,12 @@ function drawNkHrBlock(
   ctx.font = `800 ${Math.round(18 * scale)}px ${theme.fontUi}`;
   ctx.fillText(isKo ? '심박수 HR' : 'HR', hrLabelX, y + Math.round(4 * scale));
 
-  // Right stacked [bpm] + 120 / 50 limits
+  // Right stacked [bpm] + dynamic limits
   ctx.textAlign = 'right';
   ctx.font = `700 ${Math.round(14 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillText('[bpm]', x + w - Math.round(4 * scale), y + Math.round(4 * scale));
-  ctx.fillText('120', x + w - Math.round(8 * scale), y + Math.round(24 * scale));
-  ctx.fillText('50', x + w - Math.round(8 * scale), y + Math.round(42 * scale));
+  ctx.fillText(String(settings.alarmLimits.hrHigh), x + w - Math.round(8 * scale), y + Math.round(24 * scale));
+  ctx.fillText(String(settings.alarmLimits.hrLow), x + w - Math.round(8 * scale), y + Math.round(42 * scale));
 
   // Giant HR digits
   const hrStr = vitals.displayHr !== null ? String(vitals.displayHr) : '---';
@@ -467,8 +506,14 @@ function drawNkHrBlock(
 
     ctx.font = `800 ${Math.round(24 * scale)}px ${theme.fontNumeric}`;
     const stText = `${vitals.stElevation >= 0 ? '+' : ''}${vitals.stElevation.toFixed(2)}`;
+    const vpcCount =
+      vitals.rhythm === 'PVC'
+        ? Math.max(8, Math.round((vitals.hr || 84) / 3))
+        : vitals.artifacts.pvcActive
+          ? Math.max(4, Math.round((vitals.hr || 76) / 4))
+          : 0;
     ctx.fillText(stText, x + Math.round(62 * scale), stY - Math.round(4 * scale));
-    ctx.fillText('0', x + Math.round(w * 0.72), stY - Math.round(4 * scale));
+    ctx.fillText(String(vpcCount), x + Math.round(w * 0.72), stY - Math.round(4 * scale));
   }
 
   ctx.restore();
@@ -540,12 +585,13 @@ function drawNkSpo2Block(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number
 ): void {
   const col = theme.colors.spo2;
-  const alarmLvl = getParameterAlarmLevel('spo2', vitals);
+  const alarmLvl = getParameterAlarmLevel('spo2', vitals, settings);
 
   ctx.save();
   if (alarmLvl === 'HIGH' || alarmLvl === 'MEDIUM') {
@@ -563,12 +609,12 @@ function drawNkSpo2Block(
   ctx.font = `800 ${Math.round(18 * scale)}px ${theme.fontUi}`;
   ctx.fillText(isKo ? '산소 SpO₂' : 'SpO2', x + Math.round(6 * scale), y + Math.round(6 * scale));
 
-  // Right stacked [%] + 100 / 92 limits
+  // Right stacked [%] + dynamic SpO2 limits
   ctx.textAlign = 'right';
   ctx.font = `700 ${Math.round(14 * scale)}px "JetBrains Mono", monospace`;
   ctx.fillText('[%]', x + w - Math.round(6 * scale), y + Math.round(6 * scale));
-  ctx.fillText('100', x + w - Math.round(8 * scale), y + Math.round(28 * scale));
-  ctx.fillText('92', x + w - Math.round(8 * scale), y + Math.round(46 * scale));
+  ctx.fillText(String(settings.alarmLimits.spo2High), x + w - Math.round(8 * scale), y + Math.round(28 * scale));
+  ctx.fillText(String(settings.alarmLimits.spo2Low), x + w - Math.round(8 * scale), y + Math.round(46 * scale));
 
   // Bold Cyan SpO2 reading
   const valStr = vitals.displaySpo2 !== null ? String(vitals.displaySpo2) : '---';

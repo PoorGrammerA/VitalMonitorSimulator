@@ -3,14 +3,17 @@ import {
   LayoutRenderArgs,
   WaveChannelKey,
   drawAlarmLamp,
+  drawAudioPauseBadge,
   drawBatteryIcon,
   drawCrtOverlay,
   drawGrid,
   drawRoundedRect,
   drawWaveformTrace,
   formatClock,
+  formatPauseClock,
   getActiveWaveChannels,
   getParameterAlarmLevel,
+  getPatientModeLabel,
 } from './shared';
 
 /**
@@ -26,7 +29,18 @@ import {
  *   (More, Alarm Reset, Audio Pause, NIBP Measure, NIBP STAT, Display Setup, Review, Alarm Setup, Standby, Menu)
  */
 export function renderMindrayLayout(args: LayoutRenderArgs): void {
-  const { ctx, width, height, vitals, settings, theme, isKo, buffers, heartBeatFlash } = args;
+  const {
+    ctx,
+    width,
+    height,
+    vitals,
+    settings,
+    theme,
+    isKo,
+    buffers,
+    heartBeatFlash,
+    audioPauseRemainingSec,
+  } = args;
   const scale = width / 1920;
 
   ctx.save();
@@ -50,10 +64,15 @@ export function renderMindrayLayout(args: LayoutRenderArgs): void {
 
   const padX = Math.round(18 * scale);
 
-  // Left: Adult silhouette icon + Adu + stacked config/patient info
+  // Left: Patient silhouette icon + Adu/Ped/Neo + stacked config/patient info
   const iconX = padX + Math.round(10 * scale);
   const iconY = headerY + Math.round(18 * scale);
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle =
+    settings.patientMode === 'neonate'
+      ? '#f9a8d4'
+      : settings.patientMode === 'pediatric'
+        ? '#67e8f9'
+        : '#e2e8f0';
   ctx.beginPath();
   ctx.arc(iconX, iconY, Math.round(6 * scale), 0, Math.PI * 2);
   ctx.fill();
@@ -62,7 +81,11 @@ export function renderMindrayLayout(args: LayoutRenderArgs): void {
   ctx.font = `700 ${Math.round(12 * scale)}px ${theme.fontUi}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(isKo ? '성인' : 'Adu', iconX, iconY + Math.round(27 * scale));
+  ctx.fillText(
+    getPatientModeLabel(settings.patientMode, isKo, 'short'),
+    iconX,
+    iconY + Math.round(27 * scale)
+  );
 
   const txtX = padX + Math.round(34 * scale);
   ctx.textAlign = 'left';
@@ -133,15 +156,32 @@ export function renderMindrayLayout(args: LayoutRenderArgs): void {
     );
   }
 
-  // Small red bell status badge right beside alarm bar (just like BeneVision_N12.JPG)
+  // Small alarm/pause status badge right beside alarm bar
   const bellX = alarmX + alarmW + Math.round(10 * scale);
+  if (audioPauseRemainingSec > 0) {
+    drawAudioPauseBadge(
+      ctx,
+      topAlarm ? Math.round(width * 0.34) : alarmX,
+      alarmY,
+      alarmH,
+      audioPauseRemainingSec,
+      isKo,
+      scale * 0.9,
+      theme.fontUi
+    );
+  }
   drawRoundedRect(ctx, bellX, alarmY, alarmH, alarmH, Math.round(4 * scale));
-  ctx.fillStyle = topAlarm ? '#c84b3c' : '#353d49';
+  ctx.fillStyle =
+    audioPauseRemainingSec > 0 ? '#facc15' : topAlarm ? '#c84b3c' : '#353d49';
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${Math.round(18 * scale)}px ${theme.fontUi}`;
+  ctx.fillStyle = audioPauseRemainingSec > 0 ? '#09090b' : '#ffffff';
+  ctx.font = `700 ${Math.round(15 * scale)}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
-  ctx.fillText('▲', bellX + alarmH / 2, headerY + headerH / 2);
+  ctx.fillText(
+    audioPauseRemainingSec > 0 ? formatPauseClock(audioPauseRemainingSec).slice(3) : '▲',
+    bellX + alarmH / 2,
+    headerY + headerH / 2
+  );
 
   // Far-Right: WiFi + Battery on top, Clock below
   drawBatteryIcon(
@@ -200,7 +240,7 @@ export function renderMindrayLayout(args: LayoutRenderArgs): void {
     }
 
     drawMindrayWaveRow(ctx, ch, waveColX, ry, waveColW, rowH, vitals, settings, theme, buffers, isKo, scale);
-    drawMindrayNumericRow(ctx, ch, numColX, ry, numColW, rowH, vitals, theme, isKo, scale, heartBeatFlash);
+    drawMindrayNumericRow(ctx, ch, numColX, ry, numColW, rowH, vitals, settings, theme, isKo, scale, heartBeatFlash);
   });
 
   // 6. Lower Parameter Strip (Temp | Rhythm/PI | NIBP)
@@ -327,44 +367,46 @@ function drawMindrayNumericRow(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number,
   heartBeatFlash: number
 ): void {
   const color = theme.colors[ch];
-  const alarmLvl = getParameterAlarmLevel(ch, vitals);
+  const alarmLvl = getParameterAlarmLevel(ch, vitals, settings);
   ctx.save();
 
   let title = '';
   let unit = '';
   let hi = '';
   let lo = '';
+  const lim = settings.alarmLimits;
   if (ch === 'ecg') {
     title = isKo ? '심박' : 'ECG';
     unit = 'bpm';
-    hi = '120';
-    lo = '50';
+    hi = String(lim.hrHigh);
+    lo = String(lim.hrLow);
   } else if (ch === 'spo2') {
     title = 'SpO2';
     unit = '%';
-    hi = '100';
-    lo = '92';
+    hi = String(lim.spo2High);
+    lo = String(lim.spo2Low);
   } else if (ch === 'abp') {
     title = isKo ? '동맥압' : 'Art';
     unit = 'mmHg';
-    hi = '160';
-    lo = '90';
+    hi = String(lim.abpSysHigh);
+    lo = String(lim.abpSysLow);
   } else if (ch === 'etco2') {
     title = 'CO2';
     unit = 'mmHg';
-    hi = '45';
-    lo = '30';
+    hi = String(lim.etco2High);
+    lo = String(lim.etco2Low);
   } else {
     title = isKo ? '호흡' : 'Resp';
     unit = 'rpm';
-    hi = '28';
-    lo = '8';
+    hi = String(lim.rrHigh);
+    lo = String(lim.rrLow);
   }
 
   // Left slim metadata column: Label / Unit at top, tiny alarm limits at bottom
@@ -450,9 +492,15 @@ function drawMindrayNumericRow(
     ctx.fillText('PVCs', subColX, y + h * 0.34);
     ctx.fillText('ST-II', subColX, y + h * 0.7);
 
+    const pvcCount =
+      vitals.rhythm === 'PVC'
+        ? Math.max(8, Math.round((vitals.hr || 84) / 3))
+        : vitals.artifacts.pvcActive
+          ? Math.max(4, Math.round((vitals.hr || 76) / 4))
+          : 0;
     ctx.textAlign = 'right';
     ctx.font = `600 ${Math.round(28 * scale)}px ${theme.fontNumeric}`;
-    ctx.fillText('0', x + w - Math.round(8 * scale), y + h * 0.34);
+    ctx.fillText(String(pvcCount), x + w - Math.round(8 * scale), y + h * 0.34);
     ctx.font = `600 ${Math.round(22 * scale)}px "JetBrains Mono", monospace`;
     ctx.fillText(
       `${vitals.stElevation >= 0 ? '+' : ''}${vitals.stElevation.toFixed(2)}`,
@@ -502,7 +550,10 @@ function drawMindrayNumericRow(
     const diaText = vitals.displayAbp ? ` / ${vitals.abpDia}` : ' / ---';
     const mapText = vitals.displayAbp ? ` (${vitals.abpMap})` : ' (---)';
 
-    const sysViolates = vitals.displayAbp && (vitals.abpSys < 90 || vitals.abpSys > 160);
+    const sysViolates =
+      vitals.displayAbp &&
+      (vitals.abpSys < settings.alarmLimits.abpSysLow ||
+        vitals.abpSys > settings.alarmLimits.abpSysHigh);
     const sw = drawAlarmPillValue(sysText, valX, midY, fSz, sysViolates || alarmLvl === 'HIGH');
 
     ctx.fillStyle = color;
@@ -676,8 +727,8 @@ function drawMindrayLowerStrip(
     ctx.textAlign = 'right';
     ctx.fillStyle = theme.textMuted;
     ctx.font = `600 ${Math.round(13 * scale)}px "JetBrains Mono", monospace`;
-    ctx.fillText('160', nx + nw - Math.round(6 * scale), y + h * 0.52);
-    ctx.fillText('90', nx + nw - Math.round(6 * scale), y + h * 0.74);
+    ctx.fillText(String(settings.alarmLimits.abpSysHigh), nx + nw - Math.round(6 * scale), y + h * 0.52);
+    ctx.fillText(String(settings.alarmLimits.abpSysLow), nx + nw - Math.round(6 * scale), y + h * 0.74);
   }
   ctx.restore();
 }

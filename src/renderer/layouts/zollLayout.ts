@@ -3,6 +3,7 @@ import {
   LayoutRenderArgs,
   WaveChannelKey,
   drawAlarmLamp,
+  drawAudioPauseBadge,
   drawBatteryIcon,
   drawCrtOverlay,
   drawGrid,
@@ -12,6 +13,7 @@ import {
   formatDateStamp,
   getActiveWaveChannels,
   getParameterAlarmLevel,
+  getPatientModeLabel,
 } from './shared';
 
 /**
@@ -31,7 +33,18 @@ import {
  *   - Clean compact `DEFIB 200 J · PADS · SYNC OFF` standby bar when CPR is not active
  */
 export function renderZollLayout(args: LayoutRenderArgs): void {
-  const { ctx, width, height, vitals, settings, theme, isKo, buffers, heartBeatFlash } = args;
+  const {
+    ctx,
+    width,
+    height,
+    vitals,
+    settings,
+    theme,
+    isKo,
+    buffers,
+    heartBeatFlash,
+    audioPauseRemainingSec,
+  } = args;
   const scale = width / 1920;
 
   ctx.save();
@@ -58,15 +71,25 @@ export function renderZollLayout(args: LayoutRenderArgs): void {
   ctx.fillText(dateClock, hx, topMidY);
   hx += ctx.measureText(dateClock).width + Math.round(24 * scale);
 
-  // Bright Blue "Adult" Badge (exact ZOLL_X_Series.JPG top-center blue pill!)
+  // Patient Mode Badge (Blue Adult / Teal Pedi / Pink-Violet Neo!)
   const adultW = Math.round(118 * scale);
   const adultH = Math.round(32 * scale);
-  ctx.fillStyle = '#2589e8';
+  ctx.fillStyle =
+    settings.patientMode === 'neonate'
+      ? '#c026d3'
+      : settings.patientMode === 'pediatric'
+        ? '#0891b2'
+        : '#2589e8';
   ctx.fillRect(hx, topMidY - adultH / 2, adultW, adultH);
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 ${Math.round(18 * scale)}px ${theme.fontUi}`;
   ctx.textAlign = 'center';
-  ctx.fillText(isKo ? '성인' : 'Adult', hx + adultW / 2, topMidY);
+  ctx.fillText(
+    getPatientModeLabel(settings.patientMode, isKo, 'full'),
+    hx + adultW / 2,
+    topMidY,
+    adultW - Math.round(10 * scale)
+  );
   hx += adultW + Math.round(20 * scale);
 
   if (settings.showBrandLogo) {
@@ -75,6 +98,20 @@ export function renderZollLayout(args: LayoutRenderArgs): void {
     ctx.fillStyle = '#94a3b8';
     ctx.font = `800 ${Math.round(18 * scale)}px ${theme.fontUi}`;
     ctx.fillText(brand, hx, topMidY);
+    hx += ctx.measureText(brand).width + Math.round(20 * scale);
+  }
+
+  if (audioPauseRemainingSec > 0) {
+    drawAudioPauseBadge(
+      ctx,
+      hx,
+      topMidY - Math.round(16 * scale),
+      Math.round(32 * scale),
+      audioPauseRemainingSec,
+      isKo,
+      scale * 0.88,
+      theme.fontUi
+    );
   }
 
   // Top-Right: Green Battery Pill + Bold White Elapsed Case Timer ("00:05:07")
@@ -644,7 +681,7 @@ function drawZollRightColumn(
   items.forEach((p, idx) => {
     const sy = y + idx * slotH;
     const color = theme.colors[p];
-    const alarmLvl = getParameterAlarmLevel(p, vitals);
+    const alarmLvl = getParameterAlarmLevel(p, vitals, settings);
 
     // Solid color top ribbon with BLACK bold title & unit (exact ZOLL_X_Series.JPG!)
     const isHighBlink =

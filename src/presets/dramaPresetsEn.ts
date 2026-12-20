@@ -456,23 +456,32 @@ export const DRAMA_PRESETS_EN: Scenario[] = [
   {
     id: 'preset-anaphylaxis-hypoxia',
     title: 'Anaphylaxis / Acute Hypoxemia',
-    subtitle: 'SpO₂ drop (falling pulse pitch) → IM Epi & O₂ recovery (48s)',
+    subtitle: 'SpO₂ drop & Shark-fin EtCO₂ → IM Epi & O₂ recovery (48s)',
     category: 'Respiratory',
-    recommendedProfile: 'er',
+    recommendedProfile: 'icu',
     patientDefault: {
       name: 'Chloe Bennett',
       age: 27,
       sex: 'F',
       room: 'ER-BED 05',
-      diagnosis: 'Anaphylaxis / Acute Hypoxemia',
+      diagnosis: 'Anaphylaxis / Acute Bronchospasm',
     },
     synopsis:
-      'Severe allergic bronchospasm and airway edema cause rapidly worsening hypoxia. As SpO₂ falls toward 78%, the monitor’s variable-pitch pulse tone drops audibly lower, creating urgent audio tension until IM epinephrine and high-flow oxygen turn the tide.',
+      'Severe allergic bronchospasm and airway edema trigger rapidly worsening hypoxia and a textbook obstructive "Shark-fin" capnogram on the EtCO₂ trace. As SpO₂ falls toward 78%, the monitor’s variable-pitch pulse tone drops audibly lower until IM epinephrine and high-flow oxygen turn the tide.',
     directorNotes: [
       'As SpO₂ drops from 98% to 78%, real pulse oximeters progressively lower the beep pitch — letting viewers feel the danger even off-screen.',
+      'During severe bronchospasm (anaphylaxis, asthma, COPD), the EtCO₂ capnogram loses its flat square plateau and slopes upward into a classic "Shark-fin" contour.',
       'First-line treatment for anaphylaxis is intramuscular (IM) epinephrine in the lateral thigh, alongside high-flow non-rebreather oxygen.',
     ],
     glossary: [
+      {
+        term: 'Shark-Fin Capnogram (Obstructive EtCO₂)',
+        category: 'Metric',
+        summary:
+          'A sloped, rounded upward phase on the EtCO₂ waveform caused by uneven, delayed alveolar emptying during severe bronchospasm or airway obstruction.',
+        dramaTip:
+          'An instant clinical-accuracy flex in asthma, COPD, or anaphylaxis scenes — a close-up of the sloped yellow EtCO₂ trace immediately signals airway obstruction to medical viewers.',
+      },
       {
         term: 'Hypoxemia',
         category: 'Metric',
@@ -533,7 +542,7 @@ export const DRAMA_PRESETS_EN: Scenario[] = [
           stElevation: 0,
           perfusionIndex: 0.45,
         },
-        artifacts: { ...NO_ARTIFACTS, motionNoise: 0.1 },
+        artifacts: { ...NO_ARTIFACTS, motionNoise: 0.1, etco2SharkFin: true },
         events: [
           {
             id: 'ev-ana-epi',
@@ -551,7 +560,7 @@ export const DRAMA_PRESETS_EN: Scenario[] = [
           },
         ],
         clinicalNote:
-          'SpO₂ plummets to 78% with noticeably lower pulse pitch and high-priority hypoxia alarms. IM epinephrine (0.3 mg) is given at +8s and high-flow non-rebreather O₂ at +12s.',
+          'Severe bronchospasm deforms the EtCO₂ capnogram into a classic obstructive Shark-fin slope while SpO₂ plummets to 78% with audibly lower pulse pitch. IM epinephrine (0.3 mg) is given at +8s and high-flow non-rebreather O₂ at +12s.',
         actorCue:
           '"Sats are crashing into the 70s! Give 0.3 mg epi IM in the thigh and put her on 15 liters non-rebreather!"',
       },
@@ -996,6 +1005,296 @@ export const DRAMA_PRESETS_EN: Scenario[] = [
         clinicalNote:
           'Reattaching the lead immediately restores a crisp normal sinus ECG and clears the technical alarm.',
         actorCue: '"Don’t worry — just a loose chest lead. He’s completely fine."',
+      },
+    ],
+  },
+
+  {
+    id: 'preset-hyperk-pvc-paced',
+    title: 'Severe Hyperkalemia → Frequent PVCs → Paced Rhythm',
+    subtitle: 'Peaked T-waves → Ectopic PVCs → Transcutaneous pacer capture (45s)',
+    category: 'Arrhythmia',
+    recommendedProfile: 'icu',
+    patientDefault: {
+      name: 'Robert Morales',
+      age: 63,
+      sex: 'M',
+      room: 'ER-RESUS 02',
+      diagnosis: 'Severe Hyperkalemia (K+ 7.4) / Transcutaneous Pacing',
+    },
+    synopsis:
+      'A dialysis patient arrives with life-threatening hyperkalemia showing tall, narrow tented Peaked T-waves on ECG. After IV calcium stabilization, frequent Premature Ventricular Contractions (PVCs) destabilize blood pressure until transcutaneous pacing locks in crisp vertical pacing spikes and restores perfusion.',
+    directorNotes: [
+      'Stage 1 showcases textbook symmetrically tented Peaked T-waves with flattened P-waves — IV calcium gluconate stabilizes cardiac membranes immediately without waiting for lab confirmation.',
+      'In Stage 2, every premature wide PVC visibly weakens the paired ABP and pleth pulse wave due to reduced ventricular filling, followed by a classic full compensatory pause.',
+      'In Stage 3, razor-sharp vertical pacemaker spikes precede every wide captured QRS complex with rock-steady 70 bpm rate control.',
+    ],
+    glossary: [
+      {
+        term: 'Peaked T-Wave (Hyperkalemia)',
+        category: 'Rhythm',
+        summary:
+          'Tall, narrow, symmetrically tented T-waves accompanied by flattened P-waves and widening QRS — the hallmark ECG warning of critical serum potassium elevation.',
+        dramaTip:
+          'Having the ER attending call out "Look at those tented T-waves — push 1 gram calcium gluconate now, don’t wait for the BMP!" delivers authentic emergency medicine realism.',
+      },
+      {
+        term: 'Premature Ventricular Contraction (PVC)',
+        category: 'Rhythm',
+        summary:
+          'An early, wide bizarre ventricular beat interrupting normal rhythm. Because the ventricles fill less before firing, the corresponding arterial pulse and pleth wave briefly dip.',
+      },
+      {
+        term: 'Pacemaker Spike (Paced Rhythm)',
+        category: 'Intervention',
+        summary:
+          'A sharp narrow vertical electrical impulse delivered immediately before a wide ventricular-paced QRS complex to maintain reliable heart rate and blood pressure.',
+      },
+    ],
+    createdBy: 'preset',
+    stages: [
+      {
+        id: 'hk-1',
+        title: 'Severe Hyperkalemia · Peaked T-Waves',
+        durationSec: 14,
+        transitionSec: 1.5,
+        vitals: {
+          rhythm: 'HYPERKALEMIA',
+          hr: 56,
+          spo2: 96,
+          abpSys: 102,
+          abpDia: 62,
+          nibpSys: 102,
+          nibpDia: 62,
+          rr: 18,
+          etco2: 36,
+          temp: 36.4,
+          stElevation: 0,
+          perfusionIndex: 0.72,
+        },
+        artifacts: { ...NO_ARTIFACTS },
+        events: [
+          {
+            id: 'ev-hk-ca',
+            type: 'MEDICATION',
+            offsetSec: 8,
+            labelKo: '글루콘산칼슘 1g 천천히 IV',
+            labelEn: 'CALCIUM GLUCONATE 1g IV',
+          },
+        ],
+        clinicalNote:
+          'Flattened P-waves, widened QRS, and tall narrow symmetrically peaked T-waves dominate Lead II. Slow IV push of 1 g calcium gluconate stabilizes myocardium at +8s.',
+        actorCue:
+          '"Look at those peaked T-waves — potassium’s gotta be over 7! Push 1 gram calcium gluconate IV slow now!"',
+      },
+      {
+        id: 'hk-2',
+        title: 'Frequent PVCs · Hemodynamic Dip',
+        durationSec: 15,
+        transitionSec: 2,
+        vitals: {
+          rhythm: 'PVC',
+          hr: 84,
+          spo2: 93,
+          abpSys: 82,
+          abpDia: 52,
+          nibpSys: 86,
+          nibpDia: 54,
+          rr: 24,
+          etco2: 32,
+          temp: 36.4,
+          stElevation: 0,
+          perfusionIndex: 0.54,
+        },
+        artifacts: { ...NO_ARTIFACTS, motionNoise: 0.05 },
+        events: [
+          {
+            id: 'ev-hk-pacer',
+            type: 'MEDICATION',
+            offsetSec: 10,
+            labelKo: '경피적 심박동기(TCP) 패드 부착 · 70 bpm 설정',
+            labelEn: 'TCP PACER PADS APPLIED (70 BPM)',
+          },
+        ],
+        clinicalNote:
+          'Wide premature ventricular beats interrupt sinus cadence with transiently weaker ABP/pleth pulses and full compensatory pauses. Team applies transcutaneous pacer pads.',
+        actorCue:
+          '"Frequent PVCs and systolic’s dipping into the low 80s! Slap on the pacer pads and dial in 70 bpm!"',
+      },
+      {
+        id: 'hk-3',
+        title: 'Ventricular Paced Capture (HR 70 bpm)',
+        durationSec: 16,
+        transitionSec: 2,
+        vitals: {
+          rhythm: 'PACED',
+          hr: 70,
+          spo2: 97,
+          abpSys: 114,
+          abpDia: 70,
+          nibpSys: 114,
+          nibpDia: 70,
+          rr: 16,
+          etco2: 37,
+          temp: 36.5,
+          stElevation: 0,
+          perfusionIndex: 0.85,
+        },
+        artifacts: { ...NO_ARTIFACTS },
+        events: [
+          {
+            id: 'ev-hk-nibp',
+            type: 'NIBP_MEASURE',
+            offsetSec: 7,
+            labelKo: '페이싱 안정 후 NIBP 확인',
+            labelEn: 'POST-PACING NIBP CHECK',
+          },
+        ],
+        clinicalNote:
+          'Crisp vertical pacing spikes precede each wide ventricular-captured QRS complex. Heart rate locks cleanly at 70 bpm while ABP rebounds to 114/70.',
+        actorCue:
+          '"Electrical and mechanical capture confirmed! Rate locked at 70, BP’s back up to 114 over 70."',
+      },
+    ],
+  },
+
+  {
+    id: 'preset-nicu-apnea',
+    title: 'NICU Preterm Apnea & Bradycardia → Recovery',
+    subtitle: 'Neonate normal HR 144 (calm) → Apnea/Brady → Tactile recovery (42s)',
+    category: 'Pediatrics / NICU',
+    recommendedProfile: 'icu',
+    recommendedPatientMode: 'neonate',
+    patientDefault: {
+      name: 'Baby Chloe Park',
+      age: 0,
+      sex: 'F',
+      room: 'NICU-INC 04',
+      diagnosis: 'Apnea of Prematurity (GA 31w)',
+    },
+    synopsis:
+      'Set inside a Neonatal ICU incubator for a 31-week preterm infant. Neonate mode automatically engages so a normal newborn HR of 144 bpm, BP 64/38, and SpO₂ 93% remain completely alarm-free until an episode of apnea and bradycardia (HR 74) responds smoothly to gentle tactile foot stimulation.',
+    directorNotes: [
+      'Newborn normal baselines differ completely from adults: HR 130–150 bpm (limits 100–180), RR 30–60/min, and systolic BP 55–75 mmHg.',
+      'To prevent Retinopathy of Prematurity (ROP), NICU monitors enforce an upper SpO₂ alarm limit around 96% — targeting 88–96% rather than 100%.',
+      'First-line bedside intervention for brief apnea of prematurity is opening the incubator porthole for gentle tactile stimulation of the sole or back.',
+    ],
+    glossary: [
+      {
+        term: 'Neonate Vital Baselines',
+        category: 'Metric',
+        summary:
+          'Healthy newborns normally run HR 130–150 bpm, RR 30–60/min, and BP around 60/35. Switching the monitor to Neonate mode prevents false tachycardia and hypotension alarms.',
+      },
+      {
+        term: 'Apnea of Prematurity',
+        category: 'Condition',
+        summary:
+          'A breathing pause (RR 0) caused by immature brainstem respiratory control in preterm infants, accompanied by bradycardia (HR < 100) and desaturation.',
+        dramaTip:
+          'Having the NICU nurse reach through the incubator porthole to gently rub the baby’s foot looks 100% authentic on camera.',
+      },
+      {
+        term: 'NICU Hyperoxia SpO₂ Limit (96%)',
+        category: 'Equipment',
+        summary:
+          'Excessive oxygen damages premature retinal vessels, so NICU monitors set a high-SpO₂ alarm cap (typically 95–96%) alongside the low-saturation limit.',
+      },
+    ],
+    createdBy: 'preset',
+    stages: [
+      {
+        id: 'nicu-1',
+        title: 'Calm Newborn Baseline (HR 144 · SpO₂ 93%)',
+        durationSec: 12,
+        transitionSec: 1,
+        vitals: {
+          rhythm: 'NSR',
+          hr: 144,
+          spo2: 93,
+          abpSys: 64,
+          abpDia: 38,
+          nibpSys: 64,
+          nibpDia: 38,
+          rr: 44,
+          etco2: 38,
+          temp: 36.8,
+          stElevation: 0,
+          perfusionIndex: 0.85,
+        },
+        artifacts: { ...NO_ARTIFACTS },
+        events: [],
+        clinicalNote:
+          'With Neonate mode active, HR 144 bpm, BP 64/38, RR 44/min, and SpO₂ 93% sit squarely inside target bounds with zero false alarms.',
+        actorCue:
+          'Preterm infant sleeping calmly inside incubator; quiet steady monitor rhythm.',
+      },
+      {
+        id: 'nicu-2',
+        title: 'Preterm Apnea · Bradycardia (HR 74) & Desat',
+        durationSec: 14,
+        transitionSec: 4,
+        vitals: {
+          rhythm: 'SINUS_BRADY',
+          hr: 74,
+          spo2: 78,
+          abpSys: 48,
+          abpDia: 28,
+          nibpSys: 50,
+          nibpDia: 30,
+          rr: 0,
+          etco2: 14,
+          temp: 36.7,
+          stElevation: 0,
+          perfusionIndex: 0.45,
+        },
+        artifacts: { ...NO_ARTIFACTS, motionNoise: 0.04 },
+        events: [
+          {
+            id: 'ev-nicu-stim',
+            type: 'MEDICATION',
+            offsetSec: 7,
+            labelKo: '발바닥 촉각 자극 (Tactile Stimulation)',
+            labelEn: 'TACTILE FOOT STIMULATION',
+          },
+          {
+            id: 'ev-nicu-o2',
+            type: 'OXYGEN',
+            offsetSec: 10,
+            labelKo: '보육기 산소(FiO₂) 일시 증량',
+            labelEn: 'INCUBATOR FiO2 BOOST',
+          },
+        ],
+        clinicalNote:
+          'Respiration flattens (APNEA) as heart rate drops below the neonatal bradycardia threshold (100 bpm) and SpO₂ falls to 78%. Gentle tactile foot stimulation starts at +7s.',
+        actorCue:
+          '"Bed 4’s having an A-and-B spell!" Nurse opens incubator porthole and gently rubs the baby’s foot.',
+      },
+      {
+        id: 'nicu-3',
+        title: 'Spontaneous Recovery · Back in NICU Target (HR 146 · SpO₂ 94%)',
+        durationSec: 16,
+        transitionSec: 5,
+        vitals: {
+          rhythm: 'NSR',
+          hr: 146,
+          spo2: 94,
+          abpSys: 66,
+          abpDia: 40,
+          nibpSys: 66,
+          nibpDia: 40,
+          rr: 46,
+          etco2: 39,
+          temp: 36.8,
+          stElevation: 0,
+          perfusionIndex: 0.88,
+        },
+        artifacts: { ...NO_ARTIFACTS },
+        events: [],
+        clinicalNote:
+          'Tactile stimulation restarts regular spontaneous breaths; HR climbs back to 146 bpm and SpO₂ settles at 94% (safely below the 96% hyperoxia ceiling) as alarms clear.',
+        actorCue:
+          '"There we go — breathing again! Heart rate 146, sats 94%. Dialing FiO₂ back down."',
       },
     ],
   },

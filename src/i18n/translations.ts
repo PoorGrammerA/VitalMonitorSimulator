@@ -26,6 +26,8 @@ export interface TranslationDict {
     monitorLangKo: string;
     monitorLangEn: string;
     aiTag: string;
+    patientModePediatric: string;
+    patientModeNeonate: string;
   };
   tabs: {
     scenarios: string;
@@ -51,6 +53,9 @@ export interface TranslationDict {
     editsAutoSaved: string;
     copySuffix: string;
     editedSuffix: string;
+    audioPauseStarted: string;
+    audioPauseResumed: string;
+    patientModeSwitched: (modeLabel: string) => string;
   };
   viewport: {
     autoRecording: string;
@@ -67,6 +72,8 @@ export interface TranslationDict {
     cprCue: (rate: number) => string;
     chargingCue: (pct: number) => string;
     shockCue: (energyJ: number) => string;
+    sharkFinCue: string;
+    pvcCue: string;
     timelineAria: string;
     stageTooltip: (idx: number, title: string, durSec: number) => string;
     playPauseTitle: string;
@@ -76,6 +83,9 @@ export interface TranslationDict {
     loopTitle: string;
     audioTitle: string;
     audioLabel: string;
+    audioPauseTitle: string;
+    audioPauseResumeTitle: string;
+    audioPauseLabel: string;
     mixerHeader: string;
     unmuteAll: string;
     muteAll: string;
@@ -172,6 +182,25 @@ export interface TranslationDict {
     clockCustomBtn: string;
     clockRealtimeBtn: string;
     clockStartLabel: string;
+    patientModeSectionTitle: string;
+    patientModeLabel: string;
+    modeAdult: string;
+    modePediatric: string;
+    modeNeonate: string;
+    modeHints: {
+      adult: string;
+      pediatric: string;
+      neonate: string;
+    };
+    alarmLimitsTitle: string;
+    resetLimitsBtn: string;
+    limitLow: string;
+    limitHigh: string;
+    limitHr: string;
+    limitSpo2: string;
+    limitBpSys: string;
+    limitRr: string;
+    limitEtco2: string;
   };
   guide: {
     aiReviseTooltip: string;
@@ -193,6 +222,8 @@ export interface TranslationDict {
     saveBtn: string;
     cprPill: string;
     leadOffPill: string;
+    sharkFinPill: string;
+    pvcPill: string;
     actorCuePrefix: string;
     eventOffsetSec: (sec: number) => string;
     directorNotesTitle: string;
@@ -267,6 +298,8 @@ export interface TranslationDict {
     pulselessLabel: string;
     ecgLeadOffLabel: string;
     spo2SensorOffLabel: string;
+    etco2SharkFinLabel: string;
+    pvcArtifactLabel: string;
     eventsTitle: string;
     addChargeBtn: string;
     addShockBtn: string;
@@ -388,6 +421,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       monitorLangKo: '한글 표기',
       monitorLangEn: '영문 표준',
       aiTag: '★ AI',
+      patientModePediatric: '소아 모드',
+      patientModeNeonate: '신생아 NICU',
     },
     tabs: {
       scenarios: '시나리오',
@@ -413,6 +448,9 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       editsAutoSaved: '편집 내용이 [시나리오] 탭에 자동 저장되었습니다.',
       copySuffix: '(복사본)',
       editedSuffix: '(편집본)',
+      audioPauseStarted: '알람음 2분 일시정지 시작 (시각 알람·맥박음 유지 · 단축키 P)',
+      audioPauseResumed: '알람 일시정지를 해제했습니다.',
+      patientModeSwitched: (modeLabel) => `${modeLabel} 알람 기준을 자동 적용했습니다.`,
     },
     viewport: {
       autoRecording: '자동 녹화 중',
@@ -429,6 +467,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       cprCue: (rate) => `CPR 압박 (${rate}/분)`,
       chargingCue: (pct) => `⚡ 충전 중 ${pct}%`,
       shockCue: (energyJ) => `⚡ 쇼크 전달 (${energyJ}J)`,
+      sharkFinCue: 'EtCO₂ 상어지느러미',
+      pvcCue: '간헐적 PVC',
       timelineAria: '시나리오 타임라인',
       stageTooltip: (idx, title, durSec) => `${idx}. ${title} (${durSec}초)`,
       playPauseTitle: '재생 / 일시정지 (Space)',
@@ -438,6 +478,9 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       loopTitle: '반복 재생',
       audioTitle: '사운드 믹서',
       audioLabel: '오디오',
+      audioPauseTitle: '2분 알람 일시정지 (IEC Audio Pause · 단축키 P)',
+      audioPauseResumeTitle: '클릭하여 알람 일시정지 해제 (단축키 P)',
+      audioPauseLabel: '알람 정지',
       mixerHeader: '장비 사운드 & 믹서 (Web Audio)',
       unmuteAll: '음소거 해제',
       muteAll: '전체 음소거',
@@ -535,6 +578,26 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       clockCustomBtn: '대본 지정 시각',
       clockRealtimeBtn: '현재 실시간',
       clockStartLabel: '시작 시각 (HH:MM:SS)',
+      patientModeSectionTitle: '환자군 모드 · 알람 상/하한선 (Alarm Limits)',
+      patientModeLabel: '환자군 선택 (연령별 표준 알람 기준 자동 적용)',
+      modeAdult: '성인 (Adult)',
+      modePediatric: '소아 (Pediatric)',
+      modeNeonate: '신생아 (NICU)',
+      modeHints: {
+        adult: '성인 기준: 정상 HR 60~100 bpm · 수축기 BP 90~160 · SpO₂ ≥ 92% · RR 8~28',
+        pediatric: '소아 기준: 정상 HR 80~140 bpm (알람 70~160) · 수축기 BP 75~125 · RR 15~38',
+        neonate:
+          '신생아(NICU) 기준: 정상 HR 130~150 bpm (알람 100~180) · SpO₂ 88~96% (고산소 상한 알람 포함) · BP 45~85 · RR 25~65',
+      },
+      alarmLimitsTitle: '알람 상·하한선 직접 편집 (실시간 반영)',
+      resetLimitsBtn: '기본값 복원',
+      limitLow: '하한',
+      limitHigh: '상한',
+      limitHr: '심박 HR (bpm)',
+      limitSpo2: '산소 SpO₂ (%)',
+      limitBpSys: '수축기 BP (mmHg)',
+      limitRr: '호흡 RR (/분)',
+      limitEtco2: 'EtCO₂ (mmHg)',
     },
     guide: {
       aiReviseTooltip: '현재 시나리오를 AI(원하는 모델)로 의학 고증 검수 또는 자연어 수정',
@@ -556,6 +619,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       saveBtn: '저장',
       cprPill: 'CPR 압박',
       leadOffPill: '전극 탈락',
+      sharkFinPill: 'EtCO₂ 상어지느러미',
+      pvcPill: '간헐적 PVC',
       actorCuePrefix: '연출/배우 큐:',
       eventOffsetSec: (sec) => `+${sec}초`,
       directorNotesTitle: '제작진·배우 의학 고증 포인트',
@@ -631,6 +696,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       pulselessLabel: '무맥성 (동맥압/맥파 소실)',
       ecgLeadOffLabel: 'ECG 전극 탈락 (Lead Off)',
       spo2SensorOffLabel: 'SpO₂ 센서 탈락',
+      etco2SharkFinLabel: 'EtCO₂ 상어 지느러미 (기도 폐쇄)',
+      pvcArtifactLabel: '간헐적 심실조기수축 (PVC)',
       eventsTitle: '구간 내 처치 이벤트',
       addChargeBtn: '+충전',
       addShockBtn: '+쇼크',
@@ -862,6 +929,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       monitorLangKo: 'KR Display',
       monitorLangEn: 'EN Clinical',
       aiTag: '★ AI',
+      patientModePediatric: 'Pediatric',
+      patientModeNeonate: 'Neonate NICU',
     },
     tabs: {
       scenarios: 'Scenarios',
@@ -887,6 +956,9 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       editsAutoSaved: 'Edits auto-saved to the [Scenarios] tab.',
       copySuffix: '(Copy)',
       editedSuffix: '(Edited)',
+      audioPauseStarted: 'Alarm audio paused for 2 min (visual alarms & pulse tone stay active · Key P)',
+      audioPauseResumed: 'Alarm audio pause cancelled.',
+      patientModeSwitched: (modeLabel) => `Applied ${modeLabel} alarm limits.`,
     },
     viewport: {
       autoRecording: 'AUTO REC',
@@ -903,6 +975,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       cprCue: (rate) => `CPR (${rate}/min)`,
       chargingCue: (pct) => `⚡ CHARGING ${pct}%`,
       shockCue: (energyJ) => `⚡ SHOCK (${energyJ}J)`,
+      sharkFinCue: 'Shark-fin EtCO₂',
+      pvcCue: 'Occasional PVC',
       timelineAria: 'Scenario Timeline',
       stageTooltip: (idx, title, durSec) => `${idx}. ${title} (${durSec}s)`,
       playPauseTitle: 'Play / Pause (Space)',
@@ -912,6 +986,9 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       loopTitle: 'Loop Playback',
       audioTitle: 'Audio Mixer',
       audioLabel: 'Audio',
+      audioPauseTitle: '2-Min Audio Pause (IEC Alarm Silence · Key P)',
+      audioPauseResumeTitle: 'Click to cancel Audio Pause immediately (Key P)',
+      audioPauseLabel: 'Pause 2m',
       mixerHeader: 'Monitor Audio & Mixer (Web Audio)',
       unmuteAll: 'Unmute All',
       muteAll: 'Mute All',
@@ -1009,6 +1086,26 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       clockCustomBtn: 'Script Clock',
       clockRealtimeBtn: 'Live System Time',
       clockStartLabel: 'Start Time (HH:MM:SS)',
+      patientModeSectionTitle: 'Patient Mode & Alarm Limits',
+      patientModeLabel: 'Patient Category (Auto-loads Age-Calibrated Alarm Limits)',
+      modeAdult: 'Adult',
+      modePediatric: 'Pediatric',
+      modeNeonate: 'Neonate (NICU)',
+      modeHints: {
+        adult: 'Adult defaults: Normal HR 60–100 bpm · Sys BP 90–160 · SpO₂ ≥ 92% · RR 8–28',
+        pediatric: 'Pediatric defaults: Normal HR 80–140 bpm (Limits 70–160) · Sys BP 75–125 · RR 15–38',
+        neonate:
+          'Neonate (NICU) defaults: Normal HR 130–150 bpm (Limits 100–180) · SpO₂ 88–96% (incl. hyperoxia high limit) · BP 45–85 · RR 25–65',
+      },
+      alarmLimitsTitle: 'Custom Alarm High / Low Limits (Live)',
+      resetLimitsBtn: 'Reset Defaults',
+      limitLow: 'Low',
+      limitHigh: 'High',
+      limitHr: 'Heart Rate (bpm)',
+      limitSpo2: 'SpO₂ (%)',
+      limitBpSys: 'Sys BP (mmHg)',
+      limitRr: 'Resp Rate (/min)',
+      limitEtco2: 'EtCO₂ (mmHg)',
     },
     guide: {
       aiReviseTooltip: 'Audit clinical accuracy or revise this scenario in natural language with AI',
@@ -1030,6 +1127,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       saveBtn: 'Save',
       cprPill: 'CPR Active',
       leadOffPill: 'Lead Off',
+      sharkFinPill: 'Shark-fin EtCO₂',
+      pvcPill: 'Occasional PVC',
       actorCuePrefix: 'Actor / Cue:',
       eventOffsetSec: (sec) => `+${sec}s`,
       directorNotesTitle: 'Director & Cast Medical Accuracy Notes',
@@ -1105,6 +1204,8 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       pulselessLabel: 'Pulseless (Flat ABP / Pleth)',
       ecgLeadOffLabel: 'ECG Lead Off',
       spo2SensorOffLabel: 'SpO₂ Sensor Off',
+      etco2SharkFinLabel: 'EtCO₂ Shark-Fin (Bronchospasm)',
+      pvcArtifactLabel: 'Occasional PVCs',
       eventsTitle: 'Stage Events',
       addChargeBtn: '+Charge',
       addShockBtn: '+Shock',

@@ -1,10 +1,13 @@
 import React from 'react';
-import { Monitor, Sliders, Tag, Watch } from 'lucide-react';
+import { Bell, Monitor, RotateCcw, Sliders, Tag, Watch } from 'lucide-react';
 import {
+  AlarmLimits,
   ChannelVisibility,
+  DEFAULT_ALARM_LIMITS,
   DISPLAY_PROFILES,
   DisplayProfileId,
   MonitorSettings,
+  PatientMode,
   ThemeId,
 } from '../types/vital';
 import { MONITOR_THEMES, THEME_LIST } from '../renderer/themes';
@@ -86,6 +89,30 @@ export const MonitorSettingsPanel: React.FC<MonitorSettingsPanelProps> = ({
     onChange({
       profileId: 'custom',
       channels: next,
+    });
+  };
+
+  const handleSelectPatientMode = (mode: PatientMode) => {
+    onChange({
+      patientMode: mode,
+      alarmLimits: { ...DEFAULT_ALARM_LIMITS[mode] },
+    });
+  };
+
+  const handleUpdateLimit = (key: keyof AlarmLimits, rawVal: number) => {
+    if (!Number.isFinite(rawVal)) return;
+    const clamped = Math.max(0, Math.min(300, Math.round(rawVal)));
+    onChange({
+      alarmLimits: {
+        ...settings.alarmLimits,
+        [key]: clamped,
+      },
+    });
+  };
+
+  const handleResetLimits = () => {
+    onChange({
+      alarmLimits: { ...DEFAULT_ALARM_LIMITS[settings.patientMode] },
     });
   };
 
@@ -214,6 +241,155 @@ export const MonitorSettingsPanel: React.FC<MonitorSettingsPanelProps> = ({
               </label>
             );
           })}
+        </div>
+      </div>
+
+      {/* 2-B. Patient Mode (Adult / Pediatric / Neonate) & Editable Alarm Limits */}
+      <div className="settings-section card-box">
+        <div className="section-mini-title">
+          <Bell size={14} /> {t.settings.patientModeSectionTitle}
+        </div>
+
+        <div className="field-label">
+          <span>{t.settings.patientModeLabel}</span>
+          <div className="segmented-btns">
+            <button
+              type="button"
+              className={settings.patientMode === 'adult' ? 'active' : ''}
+              onClick={() => handleSelectPatientMode('adult')}
+            >
+              {t.settings.modeAdult}
+            </button>
+            <button
+              type="button"
+              className={settings.patientMode === 'pediatric' ? 'active' : ''}
+              onClick={() => handleSelectPatientMode('pediatric')}
+            >
+              {t.settings.modePediatric}
+            </button>
+            <button
+              type="button"
+              className={settings.patientMode === 'neonate' ? 'active' : ''}
+              onClick={() => handleSelectPatientMode('neonate')}
+            >
+              {t.settings.modeNeonate}
+            </button>
+          </div>
+        </div>
+
+        <div className={`patient-mode-hint ${settings.patientMode}`}>
+          {t.settings.modeHints[settings.patientMode]}
+        </div>
+
+        <div className="alarm-limits-header">
+          <span className="subbox-title">{t.settings.alarmLimitsTitle}</span>
+          <button
+            type="button"
+            className="btn-text-xs"
+            onClick={handleResetLimits}
+            title={t.settings.resetLimitsBtn}
+          >
+            <RotateCcw size={11} style={{ marginRight: 3, verticalAlign: '-1px' }} />
+            {t.settings.resetLimitsBtn}
+          </button>
+        </div>
+
+        <div className="alarm-limits-grid">
+          <div className="alarm-limit-row head">
+            <span />
+            <span>{t.settings.limitLow}</span>
+            <span>{t.settings.limitHigh}</span>
+          </div>
+
+          <div className="alarm-limit-row">
+            <span className="alarm-limit-label">{t.settings.limitHr}</span>
+            <input
+              type="number"
+              min={20}
+              max={240}
+              value={settings.alarmLimits.hrLow}
+              onChange={(e) => handleUpdateLimit('hrLow', Number(e.target.value))}
+            />
+            <input
+              type="number"
+              min={40}
+              max={260}
+              value={settings.alarmLimits.hrHigh}
+              onChange={(e) => handleUpdateLimit('hrHigh', Number(e.target.value))}
+            />
+          </div>
+
+          <div className="alarm-limit-row">
+            <span className="alarm-limit-label">{t.settings.limitSpo2}</span>
+            <input
+              type="number"
+              min={50}
+              max={99}
+              value={settings.alarmLimits.spo2Low}
+              onChange={(e) => handleUpdateLimit('spo2Low', Number(e.target.value))}
+            />
+            <input
+              type="number"
+              min={80}
+              max={100}
+              value={settings.alarmLimits.spo2High}
+              onChange={(e) => handleUpdateLimit('spo2High', Number(e.target.value))}
+            />
+          </div>
+
+          <div className="alarm-limit-row">
+            <span className="alarm-limit-label">{t.settings.limitBpSys}</span>
+            <input
+              type="number"
+              min={30}
+              max={200}
+              value={settings.alarmLimits.abpSysLow}
+              onChange={(e) => handleUpdateLimit('abpSysLow', Number(e.target.value))}
+            />
+            <input
+              type="number"
+              min={50}
+              max={250}
+              value={settings.alarmLimits.abpSysHigh}
+              onChange={(e) => handleUpdateLimit('abpSysHigh', Number(e.target.value))}
+            />
+          </div>
+
+          <div className="alarm-limit-row">
+            <span className="alarm-limit-label">{t.settings.limitRr}</span>
+            <input
+              type="number"
+              min={2}
+              max={60}
+              value={settings.alarmLimits.rrLow}
+              onChange={(e) => handleUpdateLimit('rrLow', Number(e.target.value))}
+            />
+            <input
+              type="number"
+              min={10}
+              max={100}
+              value={settings.alarmLimits.rrHigh}
+              onChange={(e) => handleUpdateLimit('rrHigh', Number(e.target.value))}
+            />
+          </div>
+
+          <div className="alarm-limit-row">
+            <span className="alarm-limit-label">{t.settings.limitEtco2}</span>
+            <input
+              type="number"
+              min={10}
+              max={60}
+              value={settings.alarmLimits.etco2Low}
+              onChange={(e) => handleUpdateLimit('etco2Low', Number(e.target.value))}
+            />
+            <input
+              type="number"
+              min={25}
+              max={90}
+              value={settings.alarmLimits.etco2High}
+              onChange={(e) => handleUpdateLimit('etco2High', Number(e.target.value))}
+            />
+          </div>
         </div>
       </div>
 

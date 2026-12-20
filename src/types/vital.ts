@@ -9,7 +9,10 @@ export type EcgRhythm =
   | 'PEA'
   | 'ASYSTOLE'
   | 'STEMI'
-  | 'AV_BLOCK_3';
+  | 'AV_BLOCK_3'
+  | 'PVC'
+  | 'PACED'
+  | 'HYPERKALEMIA';
 
 export interface RhythmInfo {
   id: EcgRhythm;
@@ -145,6 +148,39 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     description: '심방(P파)과 심실(느린 넓은 QRS)이 서로 연결되지 않고 따로 뛰는 서맥 부정맥',
     descriptionEn: 'Complete AV dissociation where P waves and slow wide QRS complexes fire independently',
   },
+  PVC: {
+    id: 'PVC',
+    nameKo: '심실조기수축 (PVC / 이단맥)',
+    nameEn: 'Ventricular Ectopy (PVC)',
+    shortLabel: 'PVC',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 88,
+    description: '정상 박동 사이에 P파 없이 조기 발생하는 넓고 기이한 심실 박동과 보상성 휴지기',
+    descriptionEn: 'Premature wide, bizarre ventricular beats without P-waves followed by a full compensatory pause',
+  },
+  PACED: {
+    id: 'PACED',
+    nameKo: '인공심박동기 (V-Paced)',
+    nameEn: 'Ventricular Paced',
+    shortLabel: 'V-PACED',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 70,
+    description: 'QRS 직전에 뚜렷한 수직 페이싱 스파이크가 선행하고 넓은 QRS가 규칙적으로 뒤따르는 심박동기 리듬',
+    descriptionEn: 'Crisp vertical pacemaker spikes immediately preceding regular wide paced QRS complexes',
+  },
+  HYPERKALEMIA: {
+    id: 'HYPERKALEMIA',
+    nameKo: '고칼륨혈증 (Peaked T-wave)',
+    nameEn: 'Hyperkalemia (Peaked T)',
+    shortLabel: 'HYPER-K',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 64,
+    description: 'P파가 낮아지고 QRS가 넓어지며 뾰족하고 높은 대칭형 T파(텐트 모양)가 특징적으로 나타나는 전해질 응급 파형',
+    descriptionEn: 'Flattened P-waves, widened QRS, and hallmark tall, narrow, symmetrically tented peaked T-waves',
+  },
 };
 
 export interface ArtifactState {
@@ -154,6 +190,8 @@ export interface ArtifactState {
   spo2SensorOff: boolean;
   motionNoise: number; // 0..1
   adenosinePause?: boolean; // temporary 2.5s pause right after adenosine
+  etco2SharkFin?: boolean; // obstructive shark-fin capnogram (anaphylaxis / asthma / COPD)
+  pvcActive?: boolean; // occasional ectopic PVCs overlaid onto sinus rhythm
 }
 
 export type DiscreteEventType =
@@ -235,12 +273,67 @@ export type DisplayProfileId =
   | 'smartwatch'
   | 'custom';
 
+export type PatientMode = 'adult' | 'pediatric' | 'neonate';
+
+export interface AlarmLimits {
+  hrHigh: number;
+  hrLow: number;
+  spo2High: number;
+  spo2Low: number;
+  abpSysHigh: number;
+  abpSysLow: number;
+  rrHigh: number;
+  rrLow: number;
+  etco2High: number;
+  etco2Low: number;
+}
+
+export const DEFAULT_ALARM_LIMITS: Record<PatientMode, AlarmLimits> = {
+  adult: {
+    hrHigh: 120,
+    hrLow: 50,
+    spo2High: 100,
+    spo2Low: 92,
+    abpSysHigh: 160,
+    abpSysLow: 90,
+    rrHigh: 28,
+    rrLow: 8,
+    etco2High: 45,
+    etco2Low: 30,
+  },
+  pediatric: {
+    hrHigh: 160,
+    hrLow: 70,
+    spo2High: 100,
+    spo2Low: 92,
+    abpSysHigh: 125,
+    abpSysLow: 75,
+    rrHigh: 38,
+    rrLow: 15,
+    etco2High: 45,
+    etco2Low: 30,
+  },
+  neonate: {
+    hrHigh: 180,
+    hrLow: 100,
+    spo2High: 96,
+    spo2Low: 88,
+    abpSysHigh: 85,
+    abpSysLow: 45,
+    rrHigh: 65,
+    rrLow: 25,
+    etco2High: 48,
+    etco2Low: 30,
+  },
+};
+
 export interface Scenario {
   id: string;
   title: string;
   subtitle: string;
   category: string;
   recommendedProfile: DisplayProfileId;
+  recommendedPatientMode?: PatientMode;
   patientDefault: {
     name: string;
     age: number;
@@ -371,6 +464,8 @@ export const DISPLAY_PROFILES: Record<
 export interface MonitorSettings {
   themeId: ThemeId;
   profileId: DisplayProfileId;
+  patientMode: PatientMode;
+  alarmLimits: AlarmLimits;
   channels: ChannelVisibility;
   language: 'en' | 'ko';
   aspectRatio: '16:9' | '4:3';
@@ -462,6 +557,8 @@ export interface EvaluatedVitals {
 export const DEFAULT_MONITOR_SETTINGS: MonitorSettings = {
   themeId: 'medivue',
   profileId: 'icu',
+  patientMode: 'adult',
+  alarmLimits: { ...DEFAULT_ALARM_LIMITS.adult },
   channels: { ...DISPLAY_PROFILES.icu.channels },
   language: 'en',
   aspectRatio: '16:9',

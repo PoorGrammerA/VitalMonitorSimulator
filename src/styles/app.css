@@ -1917,6 +1917,102 @@ button:disabled {
   color: var(--text-muted);
 }
 
+/* Patient Mode & Editable Alarm Limits */
+.patient-mode-pill-top {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 99px;
+  letter-spacing: 0.02em;
+}
+.patient-mode-pill-top.pediatric {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+.patient-mode-pill-top.neonate {
+  background: rgba(244, 114, 182, 0.18);
+  border: 1px solid rgba(244, 114, 182, 0.5);
+  color: #f9a8d4;
+}
+
+.patient-mode-hint {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-size: 11.2px;
+  line-height: 1.45;
+  color: #bae6fd;
+}
+.patient-mode-hint.neonate {
+  background: rgba(244, 114, 182, 0.09);
+  border-color: rgba(244, 114, 182, 0.32);
+  color: #fbcfe8;
+}
+
+.alarm-limits-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.alarm-limits-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alarm-limit-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.alarm-limit-row.head {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.alarm-limit-row.head span:not(:first-child) {
+  text-align: center;
+}
+.alarm-limit-label {
+  font-weight: 600;
+  color: var(--text-sub);
+}
+.alarm-limit-row input[type='number'] {
+  width: 100%;
+  padding: 5px 7px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 2-Min IEC Audio Pause Button in Transport Bar */
+.audio-pause-btn.is-paused {
+  background: rgba(250, 204, 21, 0.2) !important;
+  border-color: #facc15 !important;
+  color: #fef08a !important;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  animation: pauseBtnPulse 1.8s ease-in-out infinite;
+}
+@keyframes pauseBtnPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.08);
+  }
+}
+
 /* Timeline Editor Panel */
 .stage-pill-list {
   display: flex;

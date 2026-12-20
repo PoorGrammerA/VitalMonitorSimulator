@@ -57,6 +57,9 @@ export class WaveformSynthesizer {
   private cprBaseline = 0;
   private cprBaselineTarget = 0;
   private afibFactor = 1.0;
+  private beatIntervalFactor = 1.0;
+  private currentBeatIsPvc = false;
+  private postPvcPotentiation = false;
   private beatCounter = 0;
   private prevCardiacPhase = 0;
   private prevPulsePhase = 0;
@@ -74,6 +77,9 @@ export class WaveformSynthesizer {
     this.cprBaseline = 0;
     this.cprBaselineTarget = 0;
     this.afibFactor = 1.0;
+    this.beatIntervalFactor = 1.0;
+    this.currentBeatIsPvc = false;
+    this.postPvcPotentiation = false;
     this.beatCounter = Math.floor(seedTimeSec * 2);
     this.prevCardiacPhase = this.cardiacPhase;
     this.prevPulsePhase = this.cardiacPhase;
@@ -105,10 +111,16 @@ export class WaveformSynthesizer {
           0.28 * ((vitals.shockElapsedSec - POST_SHOCK_PAUSE_SEC) / 1.6)
         : 1.0;
 
+    const intervalFactor =
+      rhythm === 'AFIB'
+        ? this.afibFactor
+        : rhythm === 'PVC' || vitals.artifacts.pvcActive
+          ? this.beatIntervalFactor
+          : 1.0;
+
     const beatsPerSec =
       effectiveHr > 0
-        ? ((effectiveHr / 60) * postShockRateScale) /
-          (rhythm === 'AFIB' ? this.afibFactor : 1.0)
+        ? ((effectiveHr / 60) * postShockRateScale) / intervalFactor
         : 0;
 
     this.prevCardiacPhase = this.cardiacPhase;
@@ -118,19 +130,65 @@ export class WaveformSynthesizer {
       // Park phase just before P-wave (0.16) & R-peak (0.30) so Beat #1 fires cleanly at ~2.0s post-shock
       this.cardiacPhase = 0.08;
       this.prevCardiacPhase = 0.08;
+      this.currentBeatIsPvc = false;
+      this.postPvcPotentiation = false;
+      this.beatIntervalFactor = 1.0;
     } else {
       this.cardiacPhase += beatsPerSec * dt;
 
       if (this.cardiacPhase >= 1) {
         this.cardiacPhase -= Math.floor(this.cardiacPhase);
         this.beatCounter += 1;
-        // Deterministically vary next R-R interval in Atrial Fibrillation
+        const wasPvc = this.currentBeatIsPvc;
+        this.postPvcPotentiation = wasPvc;
+
+        // Deterministically vary next R-R interval in Atrial Fibrillation or PVC ectopy
         if (rhythm === 'AFIB') {
           const hash = Math.sin(this.beatCounter * 12.9898 + 4.1414) * 43758.5453;
           const frac = hash - Math.floor(hash);
           this.afibFactor = 0.68 + frac * 0.72; // irregularly irregular
+          this.currentBeatIsPvc =
+            Boolean(vitals.artifacts.pvcActive) && this.beatCounter % 5 === 2;
+          this.beatIntervalFactor = 1.0;
+        } else if (rhythm === 'PVC') {
+          this.afibFactor = 1.0;
+          // Classic ventricular bigeminy/trigeminy cadence:
+          // Normal beat -> premature wide PVC (0.66x) -> full compensatory pause (1.34x)
+          const cyclePos = this.beatCounter % 3;
+          if (cyclePos === 1) {
+            this.currentBeatIsPvc = true;
+            this.beatIntervalFactor = 0.66;
+          } else if (cyclePos === 2) {
+            this.currentBeatIsPvc = false;
+            this.beatIntervalFactor = 1.34;
+          } else {
+            this.currentBeatIsPvc = false;
+            this.beatIntervalFactor = 1.0;
+          }
+        } else if (
+          vitals.artifacts.pvcActive &&
+          rhythm !== 'VFIB' &&
+          rhythm !== 'ASYSTOLE' &&
+          rhythm !== 'VTACH' &&
+          rhythm !== 'PACED'
+        ) {
+          this.afibFactor = 1.0;
+          // Occasional isolated PVC overlaid onto sinus rhythm (~every 4th beat)
+          const cyclePos = this.beatCounter % 4;
+          if (cyclePos === 2) {
+            this.currentBeatIsPvc = true;
+            this.beatIntervalFactor = 0.68;
+          } else if (cyclePos === 3) {
+            this.currentBeatIsPvc = false;
+            this.beatIntervalFactor = 1.32;
+          } else {
+            this.currentBeatIsPvc = false;
+            this.beatIntervalFactor = 1.0;
+          }
         } else {
           this.afibFactor = 1.0;
+          this.currentBeatIsPvc = false;
+          this.beatIntervalFactor = 1.0;
         }
       }
 
@@ -333,6 +391,38 @@ export class WaveformSynthesizer {
       return pWave + q + r + s + tWave + noise;
     }
 
+    // Premature Ventricular Contraction (PVC): no P-wave, wide bizarre QRS, discordant T-wave
+    if (this.currentBeatIsPvc) {
+      const initial = gaussian(p, 0.245, 0.024, 0.22);
+      const wideR = gaussian(p, 0.308, 0.036, 1.48);
+      const deepS = gaussian(p, 0.398, 0.044, -0.94);
+      const discT = gaussian(p, 0.59, 0.068, -0.44);
+      return initial + wideR + deepS + discT + noise;
+    }
+
+    // Ventricular Paced Rhythm: razor-sharp vertical pacer spike + wide LBBB-like QRS + discordant T
+    if (rhythm === 'PACED') {
+      const spikePos = gaussian(p, 0.212, 0.0036, 1.64);
+      const spikeNeg = gaussian(p, 0.222, 0.0044, -0.34);
+      const pacedUp = gaussian(p, 0.275, 0.024, 0.34);
+      const pacedR = gaussian(p, 0.325, 0.037, 1.16);
+      const pacedS = gaussian(p, 0.405, 0.039, -0.78);
+      const discT = gaussian(p, 0.595, 0.072, -0.38);
+      return spikePos + spikeNeg + pacedUp + pacedR + pacedS + discT + noise;
+    }
+
+    // Severe Hyperkalemia: flattened P-wave, widened QRS, iconic tall narrow tented Peaked T-wave
+    if (rhythm === 'HYPERKALEMIA') {
+      const flatP = gaussian(p, 0.145, 0.035, 0.055);
+      const q = gaussian(p, 0.248, 0.017, -0.18);
+      const r = gaussian(p, 0.3, 0.025, 1.24);
+      const s = gaussian(p, 0.358, 0.024, -0.34);
+      const tentBase = gaussian(p, 0.535, 0.034, 1.06);
+      const tentTip = gaussian(p, 0.535, 0.014, 0.3);
+      const respMod = Math.sin(this.respPhase * Math.PI * 2) * 0.02;
+      return flatP + q + r + s + tentBase + tentTip + respMod + noise;
+    }
+
     // Standard Sinus-based morphology: NSR, SINUS_TACHY, SINUS_BRADY, STEMI, PEA
     const pWave = gaussian(p, 0.16, 0.026, 0.16);
     const q = gaussian(p, 0.265, 0.011, -0.14);
@@ -405,9 +495,14 @@ export class WaveformSynthesizer {
       shape = 0.52 * Math.exp(-2.35 * u);
     }
 
-    // Subtle respiratory variation (pulse pressure variation)
+    // Subtle respiratory variation (pulse pressure variation) + authentic PVC diminished beat / post-PVC potentiation
+    const pvcPulseScale = this.currentBeatIsPvc
+      ? 0.56
+      : this.postPvcPotentiation
+        ? 1.09
+        : 1.0;
     const respVar = 1 + Math.sin(this.respPhase * Math.PI * 2) * 0.03;
-    return dia + pulsePressure * shape * respVar;
+    return dia + pulsePressure * shape * respVar * pvcPulseScale;
   }
 
   private computePleth(
@@ -441,7 +536,13 @@ export class WaveformSynthesizer {
 
     // Smooth continuous amplitude ramp from 0 so peripheral Pleth never shows an abrupt step jump after ROSC
     const pi = Math.max(0, Math.min(1, vitals.perfusionIndex));
-    const amp = pi < 0.18 ? (pi / 0.18) * 0.32 : 0.18 + pi * 0.78;
+    const pvcPlethScale = this.currentBeatIsPvc
+      ? 0.52
+      : this.postPvcPotentiation
+        ? 1.08
+        : 1.0;
+    const amp =
+      (pi < 0.18 ? (pi / 0.18) * 0.32 : 0.18 + pi * 0.78) * pvcPlethScale;
     const motion = smoothNoise(t, 7.7) * vitals.artifacts.motionNoise * 0.08;
     return Math.max(0.03, Math.min(0.98, 0.06 + raw * amp + motion));
   }
@@ -465,14 +566,32 @@ export class WaveformSynthesizer {
     if (vitals.etco2 <= 0 || vitals.rr <= 0) {
       return 0;
     }
-    // 4-phase rectangular Capnogram:
+    const p = this.respPhase;
+    const peak = vitals.etco2;
+
+    // Obstructive / Bronchospasm "Shark-Fin" Capnogram (Anaphylaxis, Asthma, COPD):
+    // Sluggish rounded Phase II merging into a continuously upsloping Phase III with NO flat plateau,
+    // culminating in a sharp dorsal peak just before the steep Phase 0 inspiratory drop.
+    if (vitals.artifacts.etco2SharkFin) {
+      if (p < 0.3 || p >= 0.92) {
+        return 0;
+      }
+      if (p < 0.87) {
+        const u = (p - 0.3) / 0.57; // 0..1 across prolonged expiratory slope
+        const liftEase = u < 0.08 ? (u / 0.08) * (u / 0.08) * (3 - 2 * (u / 0.08)) : 1;
+        const finCurve = Math.pow(u, 0.72);
+        return peak * finCurve * (0.25 + 0.75 * liftEase);
+      }
+      const u = (p - 0.87) / 0.05;
+      return peak * (1 - u * u * (3 - 2 * u));
+    }
+
+    // Standard 4-phase rectangular Capnogram:
     // 0.00 - 0.36: Phase I (inspiratory baseline = 0)
     // 0.36 - 0.44: Phase II (rapid expiratory upstroke)
     // 0.44 - 0.84: Phase III (alveolar plateau, slight upward slope to EtCO2)
     // 0.84 - 0.91: Phase 0 (sharp inspiratory downstroke)
     // 0.91 - 1.00: baseline = 0
-    const p = this.respPhase;
-    const peak = vitals.etco2;
     if (p < 0.36 || p >= 0.91) {
       return 0;
     }

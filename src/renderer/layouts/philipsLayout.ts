@@ -3,6 +3,7 @@ import {
   LayoutRenderArgs,
   WaveChannelKey,
   drawAlarmLamp,
+  drawAudioPauseBadge,
   drawBatteryIcon,
   drawCrtOverlay,
   drawGrid,
@@ -10,8 +11,10 @@ import {
   drawWaveformTrace,
   formatClock,
   formatDateStamp,
+  formatPauseClock,
   getActiveWaveChannels,
   getParameterAlarmLevel,
+  getPatientModeLabel,
 } from './shared';
 
 /**
@@ -24,7 +27,18 @@ import {
  * - Iconic bottom Philips touchscreen softkey row: 2 warm yellow alarm keys + bright silver-white keys + vibrant blue Main Screen key
  */
 export function renderPhilipsLayout(args: LayoutRenderArgs): void {
-  const { ctx, width, height, vitals, settings, theme, isKo, buffers, heartBeatFlash } = args;
+  const {
+    ctx,
+    width,
+    height,
+    vitals,
+    settings,
+    theme,
+    isKo,
+    buffers,
+    heartBeatFlash,
+    audioPauseRemainingSec,
+  } = args;
   const scale = width / 1920;
 
   ctx.save();
@@ -70,7 +84,8 @@ export function renderPhilipsLayout(args: LayoutRenderArgs): void {
 
   ctx.fillStyle = '#e5e9f0';
   ctx.font = `600 ${Math.round(18 * scale)}px ${theme.fontUi}`;
-  const metaTxt = `${settings.patientMeta || 'ADULT'}  ·  ${isKo ? '성인' : 'Adult'}`;
+  const modeLabel = getPatientModeLabel(settings.patientMode, isKo, 'full');
+  const metaTxt = `${settings.patientMeta || modeLabel}  ·  ${modeLabel}`;
   ctx.fillText(metaTxt, hx, topMidY);
 
   // Center-right Date + Clock in white
@@ -111,8 +126,19 @@ export function renderPhilipsLayout(args: LayoutRenderArgs): void {
   const topTech = vitals.alarms.find((a) => a.category === 'technical');
   const topPhys = vitals.alarms.find((a) => a.category === 'physiological');
 
-  // Left Cyan Technical (INOP) banner (exactly like "CANNOT ANALYZE ST" in Philips_intellivue.JPG)
-  if (topTech) {
+  // Left Cyan Technical (INOP) banner (or Audio Pause countdown pill when active)
+  if (audioPauseRemainingSec > 0) {
+    drawAudioPauseBadge(
+      ctx,
+      Math.round(10 * scale),
+      alarmRowY + Math.round(3 * scale),
+      alarmRowH - Math.round(6 * scale),
+      audioPauseRemainingSec,
+      isKo,
+      scale,
+      theme.fontUi
+    );
+  } else if (topTech) {
     const bw = Math.round(width * 0.34);
     ctx.fillStyle = theme.colors.alarmLowBg;
     ctx.fillRect(Math.round(8 * scale), alarmRowY, bw, alarmRowH);
@@ -208,10 +234,24 @@ export function renderPhilipsLayout(args: LayoutRenderArgs): void {
   );
 
   // Draw the iconic Philips Softkeys row
-  drawPhilipsSoftkeys(ctx, 0, softkeyY, width, softkeyH, isKo, scale, theme.fontUi);
+  drawPhilipsSoftkeys(
+    ctx,
+    0,
+    softkeyY,
+    width,
+    softkeyH,
+    isKo,
+    scale,
+    theme.fontUi,
+    audioPauseRemainingSec
+  );
 
   // 5. Main Borderless Clinical Area (Waveforms Left ~60%, Borderless Numerics Right ~40%)
-  const contentTop = alarmRowY + (topTech || topPhys ? alarmRowH + Math.round(4 * scale) : Math.round(4 * scale));
+  const contentTop =
+    alarmRowY +
+    (topTech || topPhys || audioPauseRemainingSec > 0
+      ? alarmRowH + Math.round(4 * scale)
+      : Math.round(4 * scale));
   const hasLowerStrip = settings.channels.nibp || settings.channels.temp;
   const lowerStripH = hasLowerStrip ? Math.round(142 * scale) : 0;
   const waveAreaBottom = promptY - lowerStripH - Math.round(6 * scale);
@@ -253,6 +293,7 @@ export function renderPhilipsLayout(args: LayoutRenderArgs): void {
       numColW,
       rowH,
       vitals,
+      settings,
       theme,
       isKo,
       scale,
@@ -407,13 +448,14 @@ function drawPhilipsNumericRow(
   w: number,
   h: number,
   vitals: LayoutRenderArgs['vitals'],
+  settings: LayoutRenderArgs['settings'],
   theme: LayoutRenderArgs['theme'],
   isKo: boolean,
   scale: number,
   heartBeatFlash: number
 ): void {
   const color = theme.colors[ch];
-  const alarmLvl = getParameterAlarmLevel(ch, vitals);
+  const alarmLvl = getParameterAlarmLevel(ch, vitals, settings);
   ctx.save();
 
   // Subtle flashing background box ONLY on active parameter alarm (Philips style)
@@ -433,30 +475,31 @@ function drawPhilipsNumericRow(
   let lo = '';
   let mainVal = '---';
 
+  const lim = settings.alarmLimits;
   if (ch === 'ecg') {
     label = isKo ? '심박' : 'HR';
-    hi = '120';
-    lo = '50';
+    hi = String(lim.hrHigh);
+    lo = String(lim.hrLow);
     mainVal = vitals.displayHr !== null ? String(vitals.displayHr) : '---';
   } else if (ch === 'abp') {
     label = isKo ? '동맥압' : 'ART';
-    hi = '160';
-    lo = '90';
+    hi = String(lim.abpSysHigh);
+    lo = String(lim.abpSysLow);
     mainVal = vitals.displayAbp ? `${vitals.abpSys}/${vitals.abpDia}` : '---/---';
   } else if (ch === 'spo2') {
     label = 'SpO2';
-    hi = '100';
-    lo = '92';
+    hi = String(lim.spo2High);
+    lo = String(lim.spo2Low);
     mainVal = vitals.displaySpo2 !== null ? String(vitals.displaySpo2) : '---';
   } else if (ch === 'etco2') {
     label = 'etCO2';
-    hi = '45';
-    lo = '30';
+    hi = String(lim.etco2High);
+    lo = String(lim.etco2Low);
     mainVal = vitals.displayEtco2 !== null ? String(vitals.displayEtco2) : '---';
   } else {
     label = isKo ? '호흡' : 'Resp';
-    hi = '28';
-    lo = '8';
+    hi = String(lim.rrHigh);
+    lo = String(lim.rrLow);
     mainVal = vitals.displayRr !== null ? String(vitals.displayRr) : '---';
   }
 
@@ -638,8 +681,16 @@ function drawPhilipsLowerStrip(
     ctx.font = `700 ${Math.round(12 * scale)}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('160', curX + sqSize / 2, sqY + sqSize * 0.3);
-    ctx.fillText('90', curX + sqSize / 2, sqY + sqSize * 0.74);
+    ctx.fillText(
+      String(settings.alarmLimits.abpSysHigh),
+      curX + sqSize / 2,
+      sqY + sqSize * 0.3
+    );
+    ctx.fillText(
+      String(settings.alarmLimits.abpSysLow),
+      curX + sqSize / 2,
+      sqY + sqSize * 0.74
+    );
 
     // Giant Magenta NBP reading
     const nibpStr =
@@ -743,7 +794,8 @@ function drawPhilipsSoftkeys(
   h: number,
   isKo: boolean,
   scale: number,
-  fontUi: string
+  fontUi: string,
+  audioPauseRemainingSec: number
 ): void {
   ctx.save();
   ctx.fillStyle = '#1c2026';
@@ -756,10 +808,12 @@ function drawPhilipsSoftkeys(
     weight: number;
   }
 
+  const pauseClock =
+    audioPauseRemainingSec > 0 ? formatPauseClock(audioPauseRemainingSec) : undefined;
   const keys: PhilipsKey[] = isKo
     ? [
         { label: '음소거', kind: 'yellow', weight: 1.0 },
-        { label: '알람 정지', kind: 'yellow', weight: 1.0 },
+        { label: pauseClock ? '일시정지' : '알람 정지', sub: pauseClock, kind: 'yellow', weight: 1.0 },
         { label: '«', kind: 'arrow', weight: 0.55 },
         { label: 'NBP 측정', kind: 'white', weight: 1.05 },
         { label: '전체 정지', kind: 'white', weight: 1.0 },
@@ -773,7 +827,7 @@ function drawPhilipsSoftkeys(
       ]
     : [
         { label: 'Silence', kind: 'yellow', weight: 1.0 },
-        { label: 'Pause', sub: 'Alarms', kind: 'yellow', weight: 1.0 },
+        { label: pauseClock ? 'Paused' : 'Pause', sub: pauseClock ?? 'Alarms', kind: 'yellow', weight: 1.0 },
         { label: '«', kind: 'arrow', weight: 0.55 },
         { label: 'Start/', sub: 'Stop', kind: 'white', weight: 1.05 },
         { label: 'Stop', sub: 'All', kind: 'white', weight: 1.0 },

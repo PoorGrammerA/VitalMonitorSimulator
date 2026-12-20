@@ -4,6 +4,7 @@ import {
   DisplayProfileId,
   EcgRhythm,
   MedicalTermGlossaryItem,
+  PatientMode,
   RHYTHM_CATALOG,
   Scenario,
   ScenarioStage,
@@ -172,7 +173,12 @@ const SYSTEM_PROMPT = `당신은 응급의학과 전문의이자 메디컬 드�
 - [기존 시나리오 부분 수정 요청(revise)]: 전달받은 기존 시나리오 JSON을 바탕으로 사용자가 요청한 변경사항(예: 주사기→카테터로 큐시트/대사 수정, 특정 구간 길이·수치 변경 등)을 정확히 반영하되, 요청하지 않은 다른 구간의 좋은 설정은 불필요하게 훼손하지 말고 즉시 mode: "scenario"로 완성본을 반환하세요.
 
 [지원 리듬(rhythm) 허용값 — 반드시 아래 중 하나만 사용]
-NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3
+NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3, PVC(빈발 심실조기수축), PACED(인공심박동기 스파이크), HYPERKALEMIA(고칼륨혈증 뾰족한 T파)
+
+[특수 임상 아티팩트 & 환자군 모드]
+- 천식 발작·COPD·아나필락시스 등 심한 기관지 경련/기도 폐쇄 구간에서는 artifacts.etco2SharkFin: true를 설정해 EtCO₂ 상어 지느러미(Shark-fin) 카프노그램을 표현하세요.
+- 정상 동율동이나 심방세동 중에 간헐적 PVC가 섞이는 장면에서는 artifacts.pvcActive: true를 사용할 수 있습니다.
+- 소아·신생아(NICU) 장면에서는 scenario.recommendedPatientMode를 "pediatric" 또는 "neonate"로 설정하세요 (신생아 정상 HR 130~150 bpm, BP 60/35, RR 35~55, SpO₂ 목표 88~96%).
 
 [지원 이벤트(events[].type) 허용값]
 DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN(마스크/비강 산소 투여 — 환자가 말할 수 있음), INTUBATION(실제 기관내삽관 — 삽관 후에는 환자가 말할 수 없음)
@@ -188,6 +194,7 @@ DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN(마스크/비강 산
     "subtitle": "짧은 부제 (총 길이 포함)",
     "category": "AI 맞춤",
     "recommendedProfile": "ambulance" | "ward" | "er" | "icu" | "smartwatch",
+    "recommendedPatientMode": "adult" | "pediatric" | "neonate",
     "patientDefault": {
       "name": "가상 한국인 이름",
       "age": 45,
@@ -230,7 +237,9 @@ DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN(마스크/비강 산
           "cprRate": 110,
           "ecgLeadOff": false,
           "spo2SensorOff": false,
-          "motionNoise": 0.05
+          "motionNoise": 0.05,
+          "etco2SharkFin": false,
+          "pvcActive": false
         },
         "events": [
           {
@@ -283,7 +292,12 @@ Respond and write all scenario text (replyText, medicalAdvisory, quickOptions, t
 - [Targeted Revision (revise)]: Apply the user's exact requested edits to the provided scenario JSON while preserving untouched strengths, and return the complete updated scenario immediately with mode: "scenario".
 
 [Allowed ECG Rhythm Values — Use ONLY these]
-NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3
+NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3, PVC (frequent premature ventricular contractions), PACED (pacemaker pacing spike + wide QRS), HYPERKALEMIA (tall narrow peaked T-waves)
+
+[Advanced Clinical Artifacts & Patient Modes]
+- For severe bronchospasm or airway obstruction (anaphylaxis, asthma, COPD), set artifacts.etco2SharkFin: true to render an authentic obstructive Shark-fin EtCO2 capnogram.
+- To overlay occasional ectopic PVCs on sinus/AFib rhythms, set artifacts.pvcActive: true.
+- For pediatric or NICU newborn scenes, set scenario.recommendedPatientMode to "pediatric" or "neonate" (normal newborn HR 130–150 bpm, BP ~60/35, RR 35–55, SpO2 target 88–96%).
 
 [Allowed Event Types (events[].type)]
 DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN (mask/nasal O2 — patient can speak), INTUBATION (endotracheal tube — patient cannot speak afterward)
@@ -299,6 +313,7 @@ DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN (mask/nasal O2 — p
     "subtitle": "Short subtitle including total duration",
     "category": "AI Custom",
     "recommendedProfile": "ambulance" | "ward" | "er" | "icu" | "smartwatch",
+    "recommendedPatientMode": "adult" | "pediatric" | "neonate",
     "patientDefault": {
       "name": "Fictional Patient Name",
       "age": 45,
@@ -341,7 +356,9 @@ DEFIB_CHARGE, DEFIB_SHOCK, NIBP_MEASURE, MEDICATION, OXYGEN (mask/nasal O2 — p
           "cprRate": 110,
           "ecgLeadOff": false,
           "spo2SensorOff": false,
-          "motionNoise": 0.05
+          "motionNoise": 0.05,
+          "etco2SharkFin": false,
+          "pvcActive": false
         },
         "events": [
           {
@@ -446,7 +463,7 @@ function sanitizeScenario(raw: unknown, locale: UiLocale = 'ko'): Scenario {
         abpDia: num(v.abpDia, pulseless ? 14 : 72, 0, 180),
         nibpSys: num(v.nibpSys, 115, 0, 260),
         nibpDia: num(v.nibpDia, 72, 0, 180),
-        rr: num(v.rr, pulseless ? 4 : 16, 0, 60),
+        rr: num(v.rr, pulseless ? 4 : 16, 0, 90),
         etco2: num(v.etco2, pulseless ? 10 : 38, 0, 90),
         temp: Number(num(v.temp, 36.6, 32, 42).toFixed(1)),
         stElevation: num(v.stElevation, rhythm === 'STEMI' ? 0.4 : 0, -0.4, 0.6),
@@ -460,6 +477,8 @@ function sanitizeScenario(raw: unknown, locale: UiLocale = 'ko'): Scenario {
         spo2SensorOff: Boolean(a.spo2SensorOff),
         motionNoise: num(a.motionNoise, 0.05, 0, 1),
         adenosinePause: Boolean(a.adenosinePause),
+        etco2SharkFin: Boolean(a.etco2SharkFin),
+        pvcActive: Boolean(a.pvcActive),
       },
       events,
       clinicalNote: String(
@@ -513,6 +532,12 @@ function sanitizeScenario(raw: unknown, locale: UiLocale = 'ko'): Scenario {
     ? (prof as DisplayProfileId)
     : 'icu';
 
+  const rawPm = String(obj.recommendedPatientMode ?? '').toLowerCase();
+  const recommendedPatientMode: PatientMode | undefined =
+    rawPm === 'pediatric' || rawPm === 'neonate' || rawPm === 'adult'
+      ? (rawPm as PatientMode)
+      : undefined;
+
   const totalSec = stages.reduce((acc, st) => acc + st.durationSec, 0);
 
   return {
@@ -528,9 +553,10 @@ function sanitizeScenario(raw: unknown, locale: UiLocale = 'ko'): Scenario {
     ),
     category: String(obj.category ?? (isEn ? 'AI Custom' : 'AI 맞춤')),
     recommendedProfile,
+    recommendedPatientMode,
     patientDefault: {
       name: String(p.name ?? (isEn ? 'Alex Morgan' : '김도윤')),
-      age: num(p.age, 48, 1, 110),
+      age: num(p.age, recommendedPatientMode === 'neonate' ? 0 : 48, 0, 110),
       sex: p.sex === 'F' ? 'F' : 'M',
       room: String(p.room ?? 'ER-01'),
       diagnosis: String(p.diagnosis ?? 'Emergency Monitoring'),
