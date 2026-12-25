@@ -478,13 +478,24 @@ export class MonitorAudioEngine {
     const top = vitals.alarms[0];
     if (!top) return 'general';
     const m = top.messageEn.toUpperCase();
-    if (m.includes('SPO2') || m.includes('DESAT') || m.includes('APNEA')) {
+    if (
+      m.includes('SPO2') ||
+      m.includes('DESAT') ||
+      m.includes('APNEA') ||
+      m.includes('ETCO2') ||
+      m.includes('TUBE')
+    ) {
       return 'oxygen';
     }
     if (
       m.includes('V-FIB') ||
       m.includes('V-TACH') ||
+      m.includes('TORSADES') ||
       m.includes('ASYSTOLE') ||
+      m.includes('AGONAL') ||
+      m.includes('PACER') ||
+      m.includes('BLOCK') ||
+      m.includes('ALTERNANS') ||
       m.includes('HR') ||
       m.includes('TACHY') ||
       m.includes('BRADY') ||

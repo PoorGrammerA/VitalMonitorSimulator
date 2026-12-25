@@ -8,12 +8,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  AbpDamping,
   DiscreteEvent,
   DiscreteEventType,
   EcgRhythm,
+  Etco2Pattern,
   RHYTHM_CATALOG,
+  RespPattern,
   Scenario,
   ScenarioStage,
+  resolveEtco2Pattern,
 } from '../types/vital';
 import { getEventLabel, getRhythmLabel, useI18n } from '../i18n';
 
@@ -50,13 +54,22 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
     if (patch.rhythm) {
       const info = RHYTHM_CATALOG[patch.rhythm];
       nextVitals.pulseless = info.pulseless;
-      if (patch.rhythm === 'VFIB' || patch.rhythm === 'ASYSTOLE') {
+      if (
+        patch.rhythm === 'VFIB' ||
+        patch.rhythm === 'FINE_VFIB' ||
+        patch.rhythm === 'ASYSTOLE'
+      ) {
         nextVitals.hr = 0;
         nextVitals.abpSys = 18;
         nextVitals.abpDia = 12;
         nextVitals.perfusionIndex = 0;
-      } else if (patch.rhythm === 'PEA') {
-        nextVitals.hr = 52;
+      } else if (patch.rhythm === 'TORSADES') {
+        nextVitals.hr = info.defaultHr;
+        nextVitals.abpSys = 18;
+        nextVitals.abpDia = 14;
+        nextVitals.perfusionIndex = 0;
+      } else if (patch.rhythm === 'PEA' || patch.rhythm === 'AGONAL') {
+        nextVitals.hr = info.defaultHr;
         nextVitals.abpSys = 18;
         nextVitals.abpDia = 14;
         nextVitals.perfusionIndex = 0;
@@ -72,7 +85,17 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
         nextVitals.stElevation = 0.4;
       } else if (patch.rhythm === 'PACED' && (nextVitals.hr < 50 || nextVitals.hr > 130)) {
         nextVitals.hr = info.defaultHr;
-      } else if (patch.rhythm === 'HYPERKALEMIA' && nextVitals.hr > 110) {
+      } else if (
+        (patch.rhythm === 'HYPERKALEMIA' ||
+          patch.rhythm === 'AV_BLOCK_2_M1' ||
+          patch.rhythm === 'AV_BLOCK_2_M2') &&
+        nextVitals.hr > 110
+      ) {
+        nextVitals.hr = info.defaultHr;
+      } else if (
+        (patch.rhythm === 'AFLUTTER' || patch.rhythm === 'ELECTRICAL_ALTERNANS') &&
+        nextVitals.hr < 100
+      ) {
         nextVitals.hr = info.defaultHr;
       }
     }
@@ -161,7 +184,9 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
   const rhythmInfo = RHYTHM_CATALOG[stage.vitals.rhythm];
   const nonShockableWarning =
     hasShockEvent &&
-    (stage.vitals.rhythm === 'ASYSTOLE' || stage.vitals.rhythm === 'PEA');
+    (stage.vitals.rhythm === 'ASYSTOLE' ||
+      stage.vitals.rhythm === 'PEA' ||
+      stage.vitals.rhythm === 'AGONAL');
   const arrestBpWarning =
     Boolean(stage.vitals.pulseless ?? rhythmInfo.pulseless) &&
     !stage.artifacts.cprActive &&
@@ -497,16 +522,6 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
               <label className="checkbox-inline">
                 <input
                   type="checkbox"
-                  checked={Boolean(stage.artifacts.etco2SharkFin)}
-                  onChange={(e) =>
-                    updateArtifacts({ etco2SharkFin: e.target.checked })
-                  }
-                />
-                <span>{t.editor.etco2SharkFinLabel}</span>
-              </label>
-              <label className="checkbox-inline">
-                <input
-                  type="checkbox"
                   checked={Boolean(stage.artifacts.pvcActive)}
                   onChange={(e) =>
                     updateArtifacts({ pvcActive: e.target.checked })
@@ -514,7 +529,100 @@ export const TimelineEditorPanel: React.FC<TimelineEditorPanelProps> = ({
                 />
                 <span>{t.editor.pvcArtifactLabel}</span>
               </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(stage.artifacts.pulsusParadoxus)}
+                  onChange={(e) =>
+                    updateArtifacts({ pulsusParadoxus: e.target.checked })
+                  }
+                />
+                <span>{t.editor.pulsusParadoxusLabel}</span>
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(stage.artifacts.seizureTremor)}
+                  onChange={(e) =>
+                    updateArtifacts({ seizureTremor: e.target.checked })
+                  }
+                />
+                <span>{t.editor.seizureTremorLabel}</span>
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(stage.artifacts.pacingNoCapture)}
+                  onChange={(e) =>
+                    updateArtifacts({ pacingNoCapture: e.target.checked })
+                  }
+                />
+                <span>{t.editor.pacingNoCaptureLabel}</span>
+              </label>
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={Boolean(stage.artifacts.syncCardioversion)}
+                  onChange={(e) =>
+                    updateArtifacts({ syncCardioversion: e.target.checked })
+                  }
+                />
+                <span>{t.editor.syncCardioversionLabel}</span>
+              </label>
             </div>
+
+            <div className="form-two-col" style={{ marginTop: 8 }}>
+              <label className="field-label">
+                <span>{t.editor.etco2PatternLabel}</span>
+                <select
+                  value={resolveEtco2Pattern(stage.artifacts)}
+                  onChange={(e) => {
+                    const pat = e.target.value as Etco2Pattern;
+                    updateArtifacts({
+                      etco2Pattern: pat,
+                      etco2SharkFin: pat === 'shark_fin',
+                    });
+                  }}
+                >
+                  <option value="normal">{t.editor.etco2PatternNormal}</option>
+                  <option value="shark_fin">{t.editor.etco2PatternSharkFin}</option>
+                  <option value="esophageal">{t.editor.etco2PatternEsophageal}</option>
+                  <option value="rosc_surge">{t.editor.etco2PatternRoscSurge}</option>
+                </select>
+              </label>
+              <label className="field-label">
+                <span>{t.editor.respPatternLabel}</span>
+                <select
+                  value={stage.artifacts.respPattern ?? 'normal'}
+                  onChange={(e) =>
+                    updateArtifacts({
+                      respPattern: e.target.value as RespPattern,
+                    })
+                  }
+                >
+                  <option value="normal">{t.editor.respPatternNormal}</option>
+                  <option value="cheyne_stokes">{t.editor.respPatternCheyneStokes}</option>
+                  <option value="kussmaul">{t.editor.respPatternKussmaul}</option>
+                  <option value="agonal_gasp">{t.editor.respPatternAgonalGasp}</option>
+                </select>
+              </label>
+            </div>
+
+            <label className="field-label" style={{ marginTop: 6 }}>
+              <span>{t.editor.abpDampingLabel}</span>
+              <select
+                value={stage.artifacts.abpDamping ?? 'normal'}
+                onChange={(e) =>
+                  updateArtifacts({
+                    abpDamping: e.target.value as AbpDamping,
+                  })
+                }
+              >
+                <option value="normal">{t.editor.abpDampingNormal}</option>
+                <option value="overdamped">{t.editor.abpDampingOverdamped}</option>
+                <option value="underdamped">{t.editor.abpDampingUnderdamped}</option>
+              </select>
+            </label>
           </div>
 
           {/* Discrete Events inside Stage */}

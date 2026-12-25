@@ -73,6 +73,17 @@ export interface TranslationDict {
     chargingCue: (pct: number) => string;
     shockCue: (energyJ: number) => string;
     sharkFinCue: string;
+    esophagealCue: string;
+    roscSurgeCue: string;
+    cheyneStokesCue: string;
+    kussmaulCue: string;
+    agonalGaspCue: string;
+    overdampedCue: string;
+    underdampedCue: string;
+    pulsusParadoxusCue: string;
+    seizureTremorCue: string;
+    pacingNoCaptureCue: string;
+    syncModeCue: string;
     pvcCue: string;
     timelineAria: string;
     stageTooltip: (idx: number, title: string, durSec: number) => string;
@@ -223,6 +234,17 @@ export interface TranslationDict {
     cprPill: string;
     leadOffPill: string;
     sharkFinPill: string;
+    esophagealPill: string;
+    roscSurgePill: string;
+    cheyneStokesPill: string;
+    kussmaulPill: string;
+    agonalGaspPill: string;
+    overdampedPill: string;
+    underdampedPill: string;
+    pulsusParadoxusPill: string;
+    seizureTremorPill: string;
+    pacingNoCapturePill: string;
+    syncModePill: string;
     pvcPill: string;
     actorCuePrefix: string;
     eventOffsetSec: (sec: number) => string;
@@ -300,6 +322,24 @@ export interface TranslationDict {
     spo2SensorOffLabel: string;
     etco2SharkFinLabel: string;
     pvcArtifactLabel: string;
+    pulsusParadoxusLabel: string;
+    seizureTremorLabel: string;
+    pacingNoCaptureLabel: string;
+    syncCardioversionLabel: string;
+    etco2PatternLabel: string;
+    etco2PatternNormal: string;
+    etco2PatternSharkFin: string;
+    etco2PatternEsophageal: string;
+    etco2PatternRoscSurge: string;
+    respPatternLabel: string;
+    respPatternNormal: string;
+    respPatternCheyneStokes: string;
+    respPatternKussmaul: string;
+    respPatternAgonalGasp: string;
+    abpDampingLabel: string;
+    abpDampingNormal: string;
+    abpDampingOverdamped: string;
+    abpDampingUnderdamped: string;
     eventsTitle: string;
     addChargeBtn: string;
     addShockBtn: string;
@@ -468,6 +508,17 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       chargingCue: (pct) => `⚡ 충전 중 ${pct}%`,
       shockCue: (energyJ) => `⚡ 쇼크 전달 (${energyJ}J)`,
       sharkFinCue: 'EtCO₂ 상어지느러미',
+      esophagealCue: '식도 삽관 (EtCO₂ 소실)',
+      roscSurgeCue: 'ROSC EtCO₂ 급상승',
+      cheyneStokesCue: '체인-스토크스 호흡',
+      kussmaulCue: '쿠스마울 호흡',
+      agonalGaspCue: '임종 헐떡임',
+      overdampedCue: 'ABP 과감쇠(둔화)',
+      underdampedCue: 'ABP 과진동(링잉)',
+      pulsusParadoxusCue: '기이맥 (Pulsus Paradoxus)',
+      seizureTremorCue: '경련·떨림 잡음 (가짜 VT)',
+      pacingNoCaptureCue: '페이싱 포착 실패',
+      syncModeCue: 'SYNC 동기화',
       pvcCue: '간헐적 PVC',
       timelineAria: '시나리오 타임라인',
       stageTooltip: (idx, title, durSec) => `${idx}. ${title} (${durSec}초)`,
@@ -620,6 +671,17 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       cprPill: 'CPR 압박',
       leadOffPill: '전극 탈락',
       sharkFinPill: 'EtCO₂ 상어지느러미',
+      esophagealPill: '식도 삽관 (EtCO₂ 소실)',
+      roscSurgePill: 'ROSC EtCO₂ 급상승',
+      cheyneStokesPill: '체인-스토크스',
+      kussmaulPill: '쿠스마울 호흡',
+      agonalGaspPill: '임종 헐떡임',
+      overdampedPill: 'ABP 과감쇠',
+      underdampedPill: 'ABP 과진동',
+      pulsusParadoxusPill: '기이맥',
+      seizureTremorPill: '경련 잡음(가짜 VT)',
+      pacingNoCapturePill: '페이싱 비포착',
+      syncModePill: 'SYNC 모드',
       pvcPill: '간헐적 PVC',
       actorCuePrefix: '연출/배우 큐:',
       eventOffsetSec: (sec) => `+${sec}초`,
@@ -698,6 +760,24 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       spo2SensorOffLabel: 'SpO₂ 센서 탈락',
       etco2SharkFinLabel: 'EtCO₂ 상어 지느러미 (기도 폐쇄)',
       pvcArtifactLabel: '간헐적 심실조기수축 (PVC)',
+      pulsusParadoxusLabel: '기이맥 (흡기 시 ABP/맥파 급감)',
+      seizureTremorLabel: '경련·떨림 잡음 (ECG 가짜 VT · 맥박 정상)',
+      pacingNoCaptureLabel: '경피 페이싱 포착 실패 (No Capture)',
+      syncCardioversionLabel: '동기화 심율동전환 (SYNC R파 마커)',
+      etco2PatternLabel: 'EtCO₂ 카프노그램 패턴',
+      etco2PatternNormal: '정상 4상 직사각 파형',
+      etco2PatternSharkFin: '상어 지느러미 (천식·아나필락시스)',
+      etco2PatternEsophageal: '식도 삽관 (수 초 후 평탄선 소실)',
+      etco2PatternRoscSurge: 'ROSC 순간 EtCO₂ 급상승 (Washout)',
+      respPatternLabel: '호흡 (RESP) 파형 패턴',
+      respPatternNormal: '정상 규칙 호흡',
+      respPatternCheyneStokes: '체인-스토크스 (증감 + 무호흡 반복)',
+      respPatternKussmaul: '쿠스마울 호흡 (깊고 빠른 산증 호흡)',
+      respPatternAgonalGasp: '임종 헐떡임 (드문 급격 헐떡임)',
+      abpDampingLabel: '침습 동맥압 (ABP) 라인 감쇠',
+      abpDampingNormal: '정상 동맥파 (중복맥 절흔)',
+      abpDampingOverdamped: '과감쇠 Overdamped (기포·혈전 둔화)',
+      abpDampingUnderdamped: '저감쇠 Underdamped (과도 링잉·튐)',
       eventsTitle: '구간 내 처치 이벤트',
       addChargeBtn: '+충전',
       addShockBtn: '+쇼크',
@@ -976,6 +1056,17 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       chargingCue: (pct) => `⚡ CHARGING ${pct}%`,
       shockCue: (energyJ) => `⚡ SHOCK (${energyJ}J)`,
       sharkFinCue: 'Shark-fin EtCO₂',
+      esophagealCue: 'Esophageal Intubation',
+      roscSurgeCue: 'ROSC EtCO₂ Surge',
+      cheyneStokesCue: 'Cheyne-Stokes',
+      kussmaulCue: 'Kussmaul Resp',
+      agonalGaspCue: 'Agonal Gasps',
+      overdampedCue: 'ABP Overdamped',
+      underdampedCue: 'ABP Underdamped',
+      pulsusParadoxusCue: 'Pulsus Paradoxus',
+      seizureTremorCue: 'Tremor Artifact (Pseudo-VT)',
+      pacingNoCaptureCue: 'Pacer Non-Capture',
+      syncModeCue: 'SYNC Mode',
       pvcCue: 'Occasional PVC',
       timelineAria: 'Scenario Timeline',
       stageTooltip: (idx, title, durSec) => `${idx}. ${title} (${durSec}s)`,
@@ -1128,6 +1219,17 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       cprPill: 'CPR Active',
       leadOffPill: 'Lead Off',
       sharkFinPill: 'Shark-fin EtCO₂',
+      esophagealPill: 'Esophageal Tube',
+      roscSurgePill: 'ROSC EtCO₂ Surge',
+      cheyneStokesPill: 'Cheyne-Stokes',
+      kussmaulPill: 'Kussmaul Resp',
+      agonalGaspPill: 'Agonal Gasps',
+      overdampedPill: 'ABP Overdamped',
+      underdampedPill: 'ABP Underdamped',
+      pulsusParadoxusPill: 'Pulsus Paradoxus',
+      seizureTremorPill: 'Pseudo-VT Tremor',
+      pacingNoCapturePill: 'Pacer Non-Capture',
+      syncModePill: 'SYNC Mode',
       pvcPill: 'Occasional PVC',
       actorCuePrefix: 'Actor / Cue:',
       eventOffsetSec: (sec) => `+${sec}s`,
@@ -1206,6 +1308,24 @@ export const TRANSLATIONS: Record<UiLocale, TranslationDict> = {
       spo2SensorOffLabel: 'SpO₂ Sensor Off',
       etco2SharkFinLabel: 'EtCO₂ Shark-Fin (Bronchospasm)',
       pvcArtifactLabel: 'Occasional PVCs',
+      pulsusParadoxusLabel: 'Pulsus Paradoxus (Inspiratory BP Drop)',
+      seizureTremorLabel: 'Tremor / Seizure Artifact (Pseudo-VT)',
+      pacingNoCaptureLabel: 'Transcutaneous Pacing Non-Capture',
+      syncCardioversionLabel: 'Synchronized Cardioversion (SYNC Markers)',
+      etco2PatternLabel: 'EtCO₂ Capnogram Pattern',
+      etco2PatternNormal: 'Normal 4-Phase Rectangular',
+      etco2PatternSharkFin: 'Shark-Fin (Asthma / Anaphylaxis)',
+      etco2PatternEsophageal: 'Esophageal Intubation (Flatline Loss)',
+      etco2PatternRoscSurge: 'ROSC EtCO₂ Washout Surge',
+      respPatternLabel: 'Respiration (RESP) Pattern',
+      respPatternNormal: 'Normal Regular Breathing',
+      respPatternCheyneStokes: 'Cheyne-Stokes (Waxing/Waning + Apnea)',
+      respPatternKussmaul: 'Kussmaul Breathing (Deep Rapid DKA)',
+      respPatternAgonalGasp: 'Agonal Gasping (Sparse Terminal Gasps)',
+      abpDampingLabel: 'Invasive ABP Line Damping',
+      abpDampingNormal: 'Normal Arterial (Dicrotic Notch)',
+      abpDampingOverdamped: 'Overdamped (Bubble / Clot Blunting)',
+      abpDampingUnderdamped: 'Underdamped (Catheter Whip / Ringing)',
       eventsTitle: 'Stage Events',
       addChargeBtn: '+Charge',
       addShockBtn: '+Shock',

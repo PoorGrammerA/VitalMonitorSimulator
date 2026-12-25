@@ -5,6 +5,7 @@ import {
   MonitorSettings,
   PatientMode,
   RHYTHM_CATALOG,
+  resolveEtco2Pattern,
 } from '../../types/vital';
 import { MonitorTheme } from '../themes';
 
@@ -12,6 +13,11 @@ export type WaveChannelKey = 'ecg' | 'abp' | 'spo2' | 'etco2' | 'resp';
 
 export interface ChannelBuffer {
   data: Float32Array;
+  /** First & second chronological extrema in each decimation bucket (min-max peak preservation) */
+  v1: Float32Array;
+  v2: Float32Array;
+  /** Per-bucket marker flag (e.g. R-wave SYNC cardioversion sense triangle on ECG) */
+  markers: Uint8Array;
   valid: Uint8Array;
   cursor: number;
 }
@@ -354,6 +360,7 @@ export function drawWaveformTrace(
   if (settings.sweepMode === 'erase') {
     const gapSamples = Math.max(14, Math.round(len * gapRatio));
     const head = buf.cursor;
+    const halfStep = (0.5 / (len - 1)) * w;
 
     ctx.beginPath();
     let drawing = false;
@@ -364,12 +371,16 @@ export function drawWaveformTrace(
         continue;
       }
       const px = x + (i / (len - 1)) * w;
-      const py = mapY(buf.data[i]);
+      const y1 = mapY(buf.v1[i]);
+      const y2 = mapY(buf.v2[i]);
       if (!drawing) {
-        ctx.moveTo(px, py);
+        ctx.moveTo(px, y1);
         drawing = true;
       } else {
-        ctx.lineTo(px, py);
+        ctx.lineTo(px, y1);
+      }
+      if (Math.abs(y2 - y1) > 0.2) {
+        ctx.lineTo(Math.min(x + w, px + halfStep), y2);
       }
     }
     ctx.stroke();
@@ -387,6 +398,7 @@ export function drawWaveformTrace(
       }
     }
   } else {
+    const halfStep = (0.5 / (len - 1)) * w;
     ctx.beginPath();
     let drawing = false;
     for (let i = 0; i < len; i++) {
@@ -396,15 +408,64 @@ export function drawWaveformTrace(
         continue;
       }
       const px = x + (i / (len - 1)) * w;
-      const py = mapY(buf.data[idx]);
+      const y1 = mapY(buf.v1[idx]);
+      const y2 = mapY(buf.v2[idx]);
       if (!drawing) {
-        ctx.moveTo(px, py);
+        ctx.moveTo(px, y1);
         drawing = true;
       } else {
-        ctx.lineTo(px, py);
+        ctx.lineTo(px, y1);
+      }
+      if (Math.abs(y2 - y1) > 0.2) {
+        ctx.lineTo(Math.min(x + w, px + halfStep), y2);
       }
     }
     ctx.stroke();
+  }
+
+  // Synchronized Cardioversion (SYNC) R-wave sense markers (▼) + top-right SYNC badge on ECG
+  if (channel === 'ecg' && vitals.artifacts.syncCardioversion && !vitals.artifacts.ecgLeadOff) {
+    ctx.shadowBlur = 0;
+    const gapSamples =
+      settings.sweepMode === 'erase' ? Math.max(14, Math.round(len * gapRatio)) : 0;
+    const head = buf.cursor;
+    const triHalf = Math.max(4, 5.5 * scale);
+    const triH = Math.max(6, 8.5 * scale);
+
+    ctx.fillStyle = '#fde047';
+    for (let i = 0; i < len; i++) {
+      const idx = settings.sweepMode === 'erase' ? i : (head + i) % len;
+      if (settings.sweepMode === 'erase' && (i - head + len) % len < gapSamples) {
+        continue;
+      }
+      if (!buf.valid[idx] || !buf.markers[idx]) continue;
+      const px = x + (i / (len - 1)) * w;
+      const peakVal = Math.max(buf.v1[idx], buf.v2[idx]);
+      const tipY = Math.max(y + triH + 3 * scale, mapY(peakVal) - 4 * scale);
+      ctx.beginPath();
+      ctx.moveTo(px, tipY);
+      ctx.lineTo(px - triHalf, tipY - triH);
+      ctx.lineTo(px + triHalf, tipY - triH);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Compact SYNC mode pill at top-right of ECG lane
+    const pillW = Math.round(64 * scale);
+    const pillH = Math.round(20 * scale);
+    const pillX = x + w - pillW - Math.round(8 * scale);
+    const pillY = y + Math.round(6 * scale);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, Math.round(4 * scale));
+    ctx.fill();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `800 ${Math.round(12 * scale)}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SYNC', pillX + pillW / 2, pillY + pillH / 2 + 0.5);
   }
 
   // Optional EtCO2 fill under capnogram
@@ -469,9 +530,13 @@ export function getParameterAlarmLevel(
     if (vitals.artifacts.ecgLeadOff) return 'LOW';
     if (
       vitals.rhythm === 'ASYSTOLE' ||
+      vitals.rhythm === 'AGONAL' ||
       vitals.rhythm === 'VFIB' ||
+      vitals.rhythm === 'FINE_VFIB' ||
+      vitals.rhythm === 'TORSADES' ||
       vitals.rhythm === 'PEA' ||
       vitals.rhythm === 'VTACH' ||
+      vitals.artifacts.pacingNoCapture ||
       vitals.pulseless
     ) {
       return 'HIGH';
@@ -492,8 +557,12 @@ export function getParameterAlarmLevel(
       vitals.rhythm === 'STEMI' ||
       vitals.rhythm === 'SVT' ||
       vitals.rhythm === 'AFIB' ||
+      vitals.rhythm === 'AFLUTTER' ||
       vitals.rhythm === 'HYPERKALEMIA' ||
-      vitals.rhythm === 'PVC'
+      vitals.rhythm === 'PVC' ||
+      vitals.rhythm === 'AV_BLOCK_2_M1' ||
+      vitals.rhythm === 'AV_BLOCK_2_M2' ||
+      vitals.rhythm === 'ELECTRICAL_ALTERNANS'
     ) {
       return 'MEDIUM';
     }
@@ -536,6 +605,12 @@ export function getParameterAlarmLevel(
     return 'NONE';
   }
   if (param === 'etco2') {
+    if (
+      resolveEtco2Pattern(vitals.artifacts) === 'esophageal' &&
+      vitals.stageElapsedSec >= 3.5
+    ) {
+      return 'HIGH';
+    }
     if (vitals.displayEtco2 === null) return 'NONE';
     if (
       vitals.displayEtco2 < Math.max(10, lim.etco2Low - 15) ||

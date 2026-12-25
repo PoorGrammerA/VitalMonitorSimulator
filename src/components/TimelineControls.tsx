@@ -19,6 +19,7 @@ import {
   Scenario,
   SoundProfileId,
   getScenarioDuration,
+  resolveEtco2Pattern,
 } from '../types/vital';
 import { SOUND_PROFILE_LIST } from '../audio/monitorAudio';
 import { getStageSpans } from '../engine/scenarioEvaluator';
@@ -115,9 +116,65 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
                 {t.timeline.cprCue(currentVitals.artifacts.cprRate)}
               </span>
             )}
-            {currentVitals.artifacts.etco2SharkFin && (
+            {resolveEtco2Pattern(currentVitals.artifacts) === 'shark_fin' && (
               <span className="studio-cue-chip warn">
                 {t.timeline.sharkFinCue}
+              </span>
+            )}
+            {resolveEtco2Pattern(currentVitals.artifacts) === 'esophageal' && (
+              <span className="studio-cue-chip shock">
+                {t.timeline.esophagealCue}
+              </span>
+            )}
+            {resolveEtco2Pattern(currentVitals.artifacts) === 'rosc_surge' && (
+              <span className="studio-cue-chip info">
+                {t.timeline.roscSurgeCue}
+              </span>
+            )}
+            {currentVitals.artifacts.respPattern === 'cheyne_stokes' && (
+              <span className="studio-cue-chip warn">
+                {t.timeline.cheyneStokesCue}
+              </span>
+            )}
+            {currentVitals.artifacts.respPattern === 'kussmaul' && (
+              <span className="studio-cue-chip warn">
+                {t.timeline.kussmaulCue}
+              </span>
+            )}
+            {currentVitals.artifacts.respPattern === 'agonal_gasp' && (
+              <span className="studio-cue-chip shock">
+                {t.timeline.agonalGaspCue}
+              </span>
+            )}
+            {currentVitals.artifacts.abpDamping === 'overdamped' && (
+              <span className="studio-cue-chip info">
+                {t.timeline.overdampedCue}
+              </span>
+            )}
+            {currentVitals.artifacts.abpDamping === 'underdamped' && (
+              <span className="studio-cue-chip info">
+                {t.timeline.underdampedCue}
+              </span>
+            )}
+            {(currentVitals.artifacts.pulsusParadoxus ||
+              currentVitals.rhythm === 'ELECTRICAL_ALTERNANS') && (
+              <span className="studio-cue-chip warn">
+                {t.timeline.pulsusParadoxusCue}
+              </span>
+            )}
+            {currentVitals.artifacts.seizureTremor && (
+              <span className="studio-cue-chip warn">
+                {t.timeline.seizureTremorCue}
+              </span>
+            )}
+            {currentVitals.artifacts.pacingNoCapture && (
+              <span className="studio-cue-chip shock">
+                {t.timeline.pacingNoCaptureCue}
+              </span>
+            )}
+            {currentVitals.artifacts.syncCardioversion && (
+              <span className="studio-cue-chip charge">
+                {t.timeline.syncModeCue}
               </span>
             )}
             {currentVitals.artifacts.pvcActive &&
@@ -197,7 +254,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               const leftPct = ((sp.startSec + ev.offsetSec) / totalSec) * 100;
               const badge =
                 ev.type === 'DEFIB_SHOCK'
-                  ? '⚡200J'
+                  ? `⚡${ev.energyJ ?? 200}J`
                   : ev.type === 'DEFIB_CHARGE'
                     ? 'CHG'
                     : ev.type === 'NIBP_MEASURE'

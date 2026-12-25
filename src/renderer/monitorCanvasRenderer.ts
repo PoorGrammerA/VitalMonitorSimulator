@@ -26,9 +26,80 @@ const SLOW_BUFFER_SIZE = 960;
 function createBuffer(size: number): ChannelBuffer {
   return {
     data: new Float32Array(size),
+    v1: new Float32Array(size),
+    v2: new Float32Array(size),
+    markers: new Uint8Array(size),
     valid: new Uint8Array(size),
     cursor: 0,
   };
+}
+
+interface DecimatedBucket {
+  v1: number;
+  v2: number;
+  last: number;
+  marked: boolean;
+}
+
+/**
+ * Chronological min-max envelope decimator (same technique used on clinical bedside
+ * monitors & oscilloscopes): preserves BOTH the minimum and maximum of every bucket
+ * in the order they occurred, so narrow R-peaks, S-troughs, pacer spikes, and shock
+ * discharges never shrink or disappear even at 6.25 mm/s sweep speed.
+ */
+class MinMaxDecimator {
+  private minVal = 0;
+  private maxVal = 0;
+  private minIdx = 0;
+  private maxIdx = 0;
+  private count = 0;
+  private lastIn = 0;
+  private marked = false;
+
+  public offer(value: number, marked = false): void {
+    this.lastIn = value;
+    if (marked) this.marked = true;
+    if (this.count === 0) {
+      this.minVal = value;
+      this.maxVal = value;
+      this.minIdx = 0;
+      this.maxIdx = 0;
+    } else {
+      if (value < this.minVal) {
+        this.minVal = value;
+        this.minIdx = this.count;
+      }
+      if (value > this.maxVal) {
+        this.maxVal = value;
+        this.maxIdx = this.count;
+      }
+    }
+    this.count += 1;
+  }
+
+  public take(): DecimatedBucket {
+    if (this.count === 0) {
+      return { v1: this.lastIn, v2: this.lastIn, last: this.lastIn, marked: false };
+    }
+    const isMarked = this.marked;
+    const out: DecimatedBucket =
+      this.minIdx <= this.maxIdx
+        ? { v1: this.minVal, v2: this.maxVal, last: this.lastIn, marked: isMarked }
+        : { v1: this.maxVal, v2: this.minVal, last: this.lastIn, marked: isMarked };
+    this.count = 0;
+    this.marked = false;
+    return out;
+  }
+
+  public reset(): void {
+    this.minVal = 0;
+    this.maxVal = 0;
+    this.minIdx = 0;
+    this.maxIdx = 0;
+    this.count = 0;
+    this.lastIn = 0;
+    this.marked = false;
+  }
 }
 
 export class MonitorCanvasRenderer {
@@ -43,18 +114,33 @@ export class MonitorCanvasRenderer {
     resp: createBuffer(SLOW_BUFFER_SIZE),
   };
 
+  private decimators: Record<'ecg' | 'abp' | 'spo2' | 'etco2' | 'resp', MinMaxDecimator> = {
+    ecg: new MinMaxDecimator(),
+    abp: new MinMaxDecimator(),
+    spo2: new MinMaxDecimator(),
+    etco2: new MinMaxDecimator(),
+    resp: new MinMaxDecimator(),
+  };
+
   private fastAccum = 0;
   private slowAccum = 0;
   private heartBeatFlash = 0;
 
   public clearBuffers(): void {
+    Object.values(this.decimators).forEach((d) => d.reset());
     (['ecg', 'abp', 'spo2'] as const).forEach((k) => {
       this.fastBuffers[k].data.fill(0);
+      this.fastBuffers[k].v1.fill(0);
+      this.fastBuffers[k].v2.fill(0);
+      this.fastBuffers[k].markers.fill(0);
       this.fastBuffers[k].valid.fill(0);
       this.fastBuffers[k].cursor = 0;
     });
     (['etco2', 'resp'] as const).forEach((k) => {
       this.slowBuffers[k].data.fill(0);
+      this.slowBuffers[k].v1.fill(0);
+      this.slowBuffers[k].v2.fill(0);
+      this.slowBuffers[k].markers.fill(0);
       this.slowBuffers[k].valid.fill(0);
       this.slowBuffers[k].cursor = 0;
     });
@@ -80,11 +166,17 @@ export class MonitorCanvasRenderer {
     const fastRate = BUFFER_SIZE / fastWindowSec;
     this.fastAccum += dt * fastRate;
 
+    // The synthesizer runs at 240 Hz but the display buffer holds fewer points per second
+    // (160 Hz at 25 mm/s, 40 Hz at 6.25 mm/s). Peak-preserving decimation keeps narrow
+    // features (R-waves, pacer spikes, shock spikes) instead of randomly skipping them.
+    this.decimators.ecg.offer(sample.ecg, sample.syncMarker);
+    this.decimators.abp.offer(sample.abp);
+    this.decimators.spo2.offer(sample.pleth);
     while (this.fastAccum >= 1) {
       this.fastAccum -= 1;
-      this.writeBuffer(this.fastBuffers.ecg, sample.ecg);
-      this.writeBuffer(this.fastBuffers.abp, sample.abp);
-      this.writeBuffer(this.fastBuffers.spo2, sample.pleth);
+      this.writeBuffer(this.fastBuffers.ecg, this.decimators.ecg.take());
+      this.writeBuffer(this.fastBuffers.abp, this.decimators.abp.take());
+      this.writeBuffer(this.fastBuffers.spo2, this.decimators.spo2.take());
     }
 
     // Slow channels (RESP / EtCO2) run at half speed (~12s window at 25 mm/s)
@@ -92,15 +184,20 @@ export class MonitorCanvasRenderer {
     const slowRate = SLOW_BUFFER_SIZE / slowWindowSec;
     this.slowAccum += dt * slowRate;
 
+    this.decimators.etco2.offer(sample.etco2);
+    this.decimators.resp.offer(sample.resp);
     while (this.slowAccum >= 1) {
       this.slowAccum -= 1;
-      this.writeBuffer(this.slowBuffers.etco2, sample.etco2);
-      this.writeBuffer(this.slowBuffers.resp, sample.resp);
+      this.writeBuffer(this.slowBuffers.etco2, this.decimators.etco2.take());
+      this.writeBuffer(this.slowBuffers.resp, this.decimators.resp.take());
     }
   }
 
-  private writeBuffer(buf: ChannelBuffer, value: number): void {
-    buf.data[buf.cursor] = value;
+  private writeBuffer(buf: ChannelBuffer, bucket: DecimatedBucket): void {
+    buf.data[buf.cursor] = bucket.last;
+    buf.v1[buf.cursor] = bucket.v1;
+    buf.v2[buf.cursor] = bucket.v2;
+    buf.markers[buf.cursor] = bucket.marked ? 1 : 0;
     buf.valid[buf.cursor] = 1;
     buf.cursor = (buf.cursor + 1) % buf.data.length;
   }
@@ -221,6 +318,7 @@ export class MonitorCanvasRenderer {
     if (settings.sweepMode === 'erase') {
       const gapSamples = Math.max(16, Math.round(len * 0.04));
       const head = buf.cursor;
+      const halfStep = (0.5 / (len - 1)) * w;
       ctx.beginPath();
       let drawing = false;
       for (let i = 0; i < len; i++) {
@@ -230,12 +328,16 @@ export class MonitorCanvasRenderer {
           continue;
         }
         const px = x + (i / (len - 1)) * w;
-        const py = mapY(buf.data[i]);
+        const y1 = mapY(buf.v1[i]);
+        const y2 = mapY(buf.v2[i]);
         if (!drawing) {
-          ctx.moveTo(px, py);
+          ctx.moveTo(px, y1);
           drawing = true;
         } else {
-          ctx.lineTo(px, py);
+          ctx.lineTo(px, y1);
+        }
+        if (Math.abs(y2 - y1) > 0.2) {
+          ctx.lineTo(Math.min(x + w, px + halfStep), y2);
         }
       }
       ctx.stroke();
@@ -252,6 +354,7 @@ export class MonitorCanvasRenderer {
         }
       }
     } else {
+      const halfStep = (0.5 / (len - 1)) * w;
       ctx.beginPath();
       let drawing = false;
       for (let i = 0; i < len; i++) {
@@ -261,12 +364,16 @@ export class MonitorCanvasRenderer {
           continue;
         }
         const px = x + (i / (len - 1)) * w;
-        const py = mapY(buf.data[idx]);
+        const y1 = mapY(buf.v1[idx]);
+        const y2 = mapY(buf.v2[idx]);
         if (!drawing) {
-          ctx.moveTo(px, py);
+          ctx.moveTo(px, y1);
           drawing = true;
         } else {
-          ctx.lineTo(px, py);
+          ctx.lineTo(px, y1);
+        }
+        if (Math.abs(y2 - y1) > 0.2) {
+          ctx.lineTo(Math.min(x + w, px + halfStep), y2);
         }
       }
       ctx.stroke();

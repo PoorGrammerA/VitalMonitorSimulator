@@ -120,12 +120,12 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
     const warmupStart = targetSec - warmupDur;
     synth.reset(Math.max(0, warmupStart));
 
-    const stepDt = 1 / 120;
+    const stepDt = 1 / INTERNAL_SAMPLE_HZ;
     const steps = Math.round(warmupDur / stepDt);
     for (let i = 0; i < steps; i++) {
       const sampleTime = Math.max(0, warmupStart + i * stepDt);
       const vit = evaluateScenarioAtTime(sc, sampleTime, evalOpts);
-      const sample = synth.step(vit, stepDt);
+      const sample = synth.step(vit, stepDt, set.ecgLeadLabel);
       renderer.pushSample(sample, stepDt, set);
     }
 
@@ -189,18 +189,19 @@ export const MonitorViewport: React.FC<MonitorViewportProps> = ({
           }
 
           const vit = evaluateScenarioAtTime(sc, currentTimeRef.current, evalOpts);
-          const sample = synthRef.current.step(vit, stepDt);
+          const sample = synthRef.current.step(vit, stepDt, set.ecgLeadLabel);
           rendererRef.current.pushSample(sample, stepDt, set);
 
-          // Trigger variable-pitch pulse beep synced to peripheral pulse or R-peak
-          if (sample.pulsePeak && vit.displaySpo2 !== null) {
+          // QRS-synchronous pulse tone (pitch modulated by SpO2) like real bedside monitors.
+          // If the ECG leads are off, fall back to the peripheral pleth pulse as tone source.
+          if (sample.rPeak && !vit.pulseless) {
             audioEngine.triggerPulseBeep(vit.displaySpo2);
           } else if (
-            sample.rPeak &&
-            !vit.pulseless &&
-            vit.displaySpo2 === null
+            sample.pulsePeak &&
+            vit.artifacts.ecgLeadOff &&
+            vit.displaySpo2 !== null
           ) {
-            audioEngine.triggerPulseBeep(null);
+            audioEngine.triggerPulseBeep(vit.displaySpo2);
           }
         }
       }

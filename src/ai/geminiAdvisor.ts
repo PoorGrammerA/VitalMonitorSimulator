@@ -173,10 +173,16 @@ const SYSTEM_PROMPT = `당신은 응급의학과 전문의이자 메디컬 드�
 - [기존 시나리오 부분 수정 요청(revise)]: 전달받은 기존 시나리오 JSON을 바탕으로 사용자가 요청한 변경사항(예: 주사기→카테터로 큐시트/대사 수정, 특정 구간 길이·수치 변경 등)을 정확히 반영하되, 요청하지 않은 다른 구간의 좋은 설정은 불필요하게 훼손하지 말고 즉시 mode: "scenario"로 완성본을 반환하세요.
 
 [지원 리듬(rhythm) 허용값 — 반드시 아래 중 하나만 사용]
-NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3, PVC(빈발 심실조기수축), PACED(인공심박동기 스파이크), HYPERKALEMIA(고칼륨혈증 뾰족한 T파)
+NSR, SINUS_TACHY, SINUS_BRADY, AFIB, AFLUTTER(심방조동 톱니파), SVT, VTACH, TORSADES(다형성 심실빈맥 TdP · 제세동/마그네슘), VFIB, FINE_VFIB(미세 심실세동 · 제세동), PEA, AGONAL(임종 리듬 · 비제세동), ASYSTOLE, STEMI, AV_BLOCK_2_M1(2도 Wenckebach), AV_BLOCK_2_M2(2도 Mobitz II), AV_BLOCK_3, PVC(빈발 심실조기수축 이단맥), PACED(인공심박동기 스파이크), HYPERKALEMIA(고칼륨혈증 뾰족한 T파), ELECTRICAL_ALTERNANS(심낭압전 전기적 교대 + 기이맥)
 
-[특수 임상 아티팩트 & 환자군 모드]
-- 천식 발작·COPD·아나필락시스 등 심한 기관지 경련/기도 폐쇄 구간에서는 artifacts.etco2SharkFin: true를 설정해 EtCO₂ 상어 지느러미(Shark-fin) 카프노그램을 표현하세요.
+[특수 임상 아티팩트 & 파형 패턴 & 환자군 모드]
+- artifacts.etco2Pattern: "normal" | "shark_fin"(천식·COPD·아나필락시스 기도 폐쇄) | "esophageal"(식도 삽관 후 수 초 내 EtCO₂ 평탄선 소실) | "rosc_surge"(ROSC 직후 EtCO₂ 40~50mmHg 급상승)
+- artifacts.respPattern: "normal" | "cheyne_stokes"(뇌손상·임종기 증감/무호흡) | "kussmaul"(DKA 깊고 빠른 호흡) | "agonal_gasp"(임종 헐떡임)
+- artifacts.abpDamping: "normal" | "overdamped"(동맥관 기포·혈전 둔화) | "underdamped"(과진동 링잉)
+- artifacts.pulsusParadoxus: true(심낭압전·중증 천식 흡기 시 혈압·맥파 급감)
+- artifacts.seizureTremor: true(경련·오한으로 ECG가 가짜 V-Tach처럼 보이지만 동맥압·맥파는 정상인 트랩 장면)
+- artifacts.pacingNoCapture: true(경피 심박동기 스파이크만 찍히고 심실 포착이 안 되는 상태)
+- artifacts.syncCardioversion: true(동기화 심율동전환 SYNC 모드 — ECG R파 위 삼각형 마커 표시 및 R파 동기화 쇼크)
 - 정상 동율동이나 심방세동 중에 간헐적 PVC가 섞이는 장면에서는 artifacts.pvcActive: true를 사용할 수 있습니다.
 - 소아·신생아(NICU) 장면에서는 scenario.recommendedPatientMode를 "pediatric" 또는 "neonate"로 설정하세요 (신생아 정상 HR 130~150 bpm, BP 60/35, RR 35~55, SpO₂ 목표 88~96%).
 
@@ -292,10 +298,16 @@ Respond and write all scenario text (replyText, medicalAdvisory, quickOptions, t
 - [Targeted Revision (revise)]: Apply the user's exact requested edits to the provided scenario JSON while preserving untouched strengths, and return the complete updated scenario immediately with mode: "scenario".
 
 [Allowed ECG Rhythm Values — Use ONLY these]
-NSR, SINUS_TACHY, SINUS_BRADY, AFIB, SVT, VTACH, VFIB, PEA, ASYSTOLE, STEMI, AV_BLOCK_3, PVC (frequent premature ventricular contractions), PACED (pacemaker pacing spike + wide QRS), HYPERKALEMIA (tall narrow peaked T-waves)
+NSR, SINUS_TACHY, SINUS_BRADY, AFIB, AFLUTTER (sawtooth atrial flutter), SVT, VTACH, TORSADES (polymorphic VT / TdP, shockable + MgSO4), VFIB, FINE_VFIB (low-amplitude fine V-Fib, shockable), PEA, AGONAL (dying heart rhythm, non-shockable), ASYSTOLE, STEMI, AV_BLOCK_2_M1 (Wenckebach), AV_BLOCK_2_M2 (Mobitz II), AV_BLOCK_3, PVC (ventricular bigeminy), PACED (pacemaker spike + wide QRS), HYPERKALEMIA (tall narrow peaked T-waves), ELECTRICAL_ALTERNANS (cardiac tamponade alternating QRS + pulsus paradoxus)
 
-[Advanced Clinical Artifacts & Patient Modes]
-- For severe bronchospasm or airway obstruction (anaphylaxis, asthma, COPD), set artifacts.etco2SharkFin: true to render an authentic obstructive Shark-fin EtCO2 capnogram.
+[Advanced Clinical Artifacts, Waveform Patterns & Patient Modes]
+- artifacts.etco2Pattern: "normal" | "shark_fin" (bronchospasm/anaphylaxis/asthma) | "esophageal" (esophageal intubation flatline loss) | "rosc_surge" (dramatic post-ROSC EtCO2 washout surge to 40–50 mmHg)
+- artifacts.respPattern: "normal" | "cheyne_stokes" (waxing/waning + apnea) | "kussmaul" (deep rapid DKA acidosis breathing) | "agonal_gasp" (sparse terminal gasps)
+- artifacts.abpDamping: "normal" | "overdamped" (air bubble/clot blunted art-line) | "underdamped" (whip/ringing overshoot)
+- artifacts.pulsusParadoxus: true (exaggerated inspiratory drop in ABP & Pleth)
+- artifacts.seizureTremor: true (shivering/seizure pseudo-VT ECG artifact while ABP & Pleth stay normal)
+- artifacts.pacingNoCapture: true (transcutaneous pacer spikes failing to capture ventricles)
+- artifacts.syncCardioversion: true (SYNC cardioversion mode with yellow R-wave markers on ECG)
 - To overlay occasional ectopic PVCs on sinus/AFib rhythms, set artifacts.pvcActive: true.
 - For pediatric or NICU newborn scenes, set scenario.recommendedPatientMode to "pediatric" or "neonate" (normal newborn HR 130–150 bpm, BP ~60/35, RR 35–55, SpO2 target 88–96%).
 
@@ -477,8 +489,35 @@ function sanitizeScenario(raw: unknown, locale: UiLocale = 'ko'): Scenario {
         spo2SensorOff: Boolean(a.spo2SensorOff),
         motionNoise: num(a.motionNoise, 0.05, 0, 1),
         adenosinePause: Boolean(a.adenosinePause),
-        etco2SharkFin: Boolean(a.etco2SharkFin),
+        etco2SharkFin:
+          Boolean(a.etco2SharkFin) || a.etco2Pattern === 'shark_fin',
+        etco2Pattern:
+          a.etco2Pattern === 'shark_fin' ||
+          a.etco2Pattern === 'esophageal' ||
+          a.etco2Pattern === 'rosc_surge' ||
+          a.etco2Pattern === 'normal'
+            ? a.etco2Pattern
+            : a.etco2SharkFin
+              ? 'shark_fin'
+              : 'normal',
+        respPattern:
+          a.respPattern === 'cheyne_stokes' ||
+          a.respPattern === 'kussmaul' ||
+          a.respPattern === 'agonal_gasp' ||
+          a.respPattern === 'normal'
+            ? a.respPattern
+            : 'normal',
+        abpDamping:
+          a.abpDamping === 'overdamped' ||
+          a.abpDamping === 'underdamped' ||
+          a.abpDamping === 'normal'
+            ? a.abpDamping
+            : 'normal',
         pvcActive: Boolean(a.pvcActive),
+        pulsusParadoxus: Boolean(a.pulsusParadoxus),
+        seizureTremor: Boolean(a.seizureTremor),
+        pacingNoCapture: Boolean(a.pacingNoCapture),
+        syncCardioversion: Boolean(a.syncCardioversion),
       },
       events,
       clinicalNote: String(

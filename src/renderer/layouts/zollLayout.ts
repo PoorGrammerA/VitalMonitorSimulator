@@ -154,7 +154,17 @@ export function renderZollLayout(args: LayoutRenderArgs): void {
   const rightColX = width - rightColW - Math.round(4 * scale);
 
   // Draw Left Vertical ZOLL Icon Strip
-  drawZollLeftIconBar(ctx, Math.round(4 * scale), bodyY, leftBarW - Math.round(6 * scale), bodyH, isKo, scale, theme.fontUi);
+  drawZollLeftIconBar(
+    ctx,
+    Math.round(4 * scale),
+    bodyY,
+    leftBarW - Math.round(6 * scale),
+    bodyH,
+    isKo,
+    scale,
+    theme.fontUi,
+    Boolean(vitals.artifacts.syncCardioversion)
+  );
 
   // Draw Right Color-Ribbon Parameter Column
   drawZollRightColumn(
@@ -283,7 +293,7 @@ export function renderZollLayout(args: LayoutRenderArgs): void {
       drawZollWaveRow(ctx, ch, centerX, ry, centerW, wRowH, vitals, settings, theme, buffers, isKo, scale);
     });
 
-    // Compact bottom ZOLL Defib Standby Strip
+    // Compact bottom ZOLL Defib / Pacer / Sync Standby Strip
     const sbY = centerContentY + waveAreaH + Math.round(6 * scale);
     ctx.fillStyle = '#0d141d';
     ctx.fillRect(centerX, sbY, centerW, standbyH);
@@ -291,27 +301,54 @@ export function renderZollLayout(args: LayoutRenderArgs): void {
     ctx.lineWidth = Math.max(1.2, 1.8 * scale);
     ctx.strokeRect(centerX, sbY, centerW, standbyH);
 
-    // Yellow-accented DEFIB 200 J tag
-    const tagW = Math.round(196 * scale);
-    ctx.fillStyle = '#1e293b';
+    const isPacerActive = vitals.rhythm === 'PACED' || Boolean(vitals.artifacts.pacingNoCapture);
+    const isSyncActive = Boolean(vitals.artifacts.syncCardioversion);
+    const tagW = Math.round((isPacerActive ? 236 : 196) * scale);
+    const accentColor = isPacerActive
+      ? vitals.artifacts.pacingNoCapture
+        ? '#f87171'
+        : '#4ade80'
+      : isSyncActive
+        ? '#fde047'
+        : '#f5dc28';
+
+    ctx.fillStyle = isSyncActive && !isPacerActive ? '#3b330c' : '#1e293b';
     ctx.fillRect(centerX + Math.round(4 * scale), sbY + Math.round(4 * scale), tagW, standbyH - Math.round(8 * scale));
-    ctx.strokeStyle = '#f5dc28';
+    ctx.strokeStyle = accentColor;
     ctx.lineWidth = Math.max(1.5, 2 * scale);
     ctx.strokeRect(centerX + Math.round(4 * scale), sbY + Math.round(4 * scale), tagW, standbyH - Math.round(8 * scale));
 
-    ctx.fillStyle = '#f5dc28';
-    ctx.font = `800 ${Math.round(22 * scale)}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = accentColor;
+    ctx.font = `800 ${Math.round((isPacerActive ? 19 : 22) * scale)}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('DEFIB 200 J', centerX + Math.round(4 * scale) + tagW / 2, sbY + standbyH / 2);
+    const tagLabel = isPacerActive
+      ? `PACER ${vitals.rhythm === 'PACED' ? vitals.hr || 70 : 70} ppm · ${vitals.artifacts.pacingNoCapture ? '40 mA' : '70 mA'}`
+      : isSyncActive
+        ? 'SYNC 100 J'
+        : 'DEFIB 200 J';
+    ctx.fillText(tagLabel, centerX + Math.round(4 * scale) + tagW / 2, sbY + standbyH / 2);
 
-    ctx.fillStyle = '#cbd5e1';
+    ctx.fillStyle = isPacerActive && vitals.artifacts.pacingNoCapture ? '#fca5a5' : isSyncActive ? '#fef08a' : '#cbd5e1';
     ctx.font = `700 ${Math.round(18 * scale)}px ${theme.fontUi}`;
     ctx.textAlign = 'left';
+    const statusText = isPacerActive
+      ? vitals.artifacts.pacingNoCapture
+        ? isKo
+          ? `경피 페이싱 중  ·  ⚠ 포착 실패 (출력 증량 필요)  ·  유도 ${settings.ecgLeadLabel}`
+          : `TCP PACER ACTIVE  ·  ⚠ LOSS OF CAPTURE (INCREASE mA)  ·  LEAD ${settings.ecgLeadLabel}`
+        : isKo
+          ? `경피 페이싱 포착됨 (CAPTURE)  ·  유도 ${settings.ecgLeadLabel}`
+          : `TCP PACER CAPTURE OK  ·  LEAD ${settings.ecgLeadLabel}`
+      : isSyncActive
+        ? isKo
+          ? `PADS 연결됨  ·  SYNC ON (R파 동기화)  ·  유도 ${settings.ecgLeadLabel}`
+          : `PADS CONNECTED  ·  SYNC ON (R-WAVE SENSE)  ·  LEAD ${settings.ecgLeadLabel}`
+        : isKo
+          ? `PADS 연결됨  ·  SYNC OFF  ·  유도 ${settings.ecgLeadLabel}`
+          : `PADS CONNECTED  ·  SYNC OFF  ·  LEAD ${settings.ecgLeadLabel}`;
     ctx.fillText(
-      isKo
-        ? `PADS 연결됨  ·  SYNC OFF  ·  유도 ${settings.ecgLeadLabel}`
-        : `PADS CONNECTED  ·  SYNC OFF  ·  LEAD ${settings.ecgLeadLabel}`,
+      statusText,
       centerX + tagW + Math.round(24 * scale),
       sbY + standbyH / 2,
       centerW - tagW - Math.round(36 * scale)
@@ -332,7 +369,8 @@ function drawZollLeftIconBar(
   h: number,
   isKo: boolean,
   scale: number,
-  fontUi: string
+  fontUi: string,
+  syncActive = false
 ): void {
   ctx.save();
   ctx.fillStyle = '#040608';
@@ -407,8 +445,19 @@ function drawZollLeftIconBar(
       ctx.fillText(it.top, cx, cy - Math.round(12 * scale));
       ctx.fillText(it.bot, cx, cy + Math.round(14 * scale));
     } else {
-      ctx.font = `800 ${Math.round(22 * scale)}px ${fontUi}`;
-      ctx.fillText(it.top, cx, cy);
+      if (it.top === 'SYNC' && syncActive) {
+        const bw = Math.round(64 * scale);
+        const bh = Math.round(38 * scale);
+        drawRoundedRect(ctx, cx - bw / 2, cy - bh / 2, bw, bh, Math.round(6 * scale));
+        ctx.fillStyle = '#fde047';
+        ctx.fill();
+        ctx.fillStyle = '#06090d';
+        ctx.font = `900 ${Math.round(20 * scale)}px ${fontUi}`;
+        ctx.fillText(it.top, cx, cy);
+      } else {
+        ctx.font = `800 ${Math.round(22 * scale)}px ${fontUi}`;
+        ctx.fillText(it.top, cx, cy);
+      }
     }
   });
   ctx.restore();

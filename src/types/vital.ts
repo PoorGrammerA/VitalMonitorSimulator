@@ -3,16 +3,23 @@ export type EcgRhythm =
   | 'SINUS_TACHY'
   | 'SINUS_BRADY'
   | 'AFIB'
+  | 'AFLUTTER'
   | 'SVT'
   | 'VTACH'
+  | 'TORSADES'
   | 'VFIB'
+  | 'FINE_VFIB'
   | 'PEA'
+  | 'AGONAL'
   | 'ASYSTOLE'
   | 'STEMI'
+  | 'AV_BLOCK_2_M1'
+  | 'AV_BLOCK_2_M2'
   | 'AV_BLOCK_3'
   | 'PVC'
   | 'PACED'
-  | 'HYPERKALEMIA';
+  | 'HYPERKALEMIA'
+  | 'ELECTRICAL_ALTERNANS';
 
 export interface RhythmInfo {
   id: EcgRhythm;
@@ -181,7 +188,88 @@ export const RHYTHM_CATALOG: Record<EcgRhythm, RhythmInfo> = {
     description: 'P파가 낮아지고 QRS가 넓어지며 뾰족하고 높은 대칭형 T파(텐트 모양)가 특징적으로 나타나는 전해질 응급 파형',
     descriptionEn: 'Flattened P-waves, widened QRS, and hallmark tall, narrow, symmetrically tented peaked T-waves',
   },
+  TORSADES: {
+    id: 'TORSADES',
+    nameKo: '다형성 심실빈맥 (Torsades de Pointes)',
+    nameEn: 'Torsades de Pointes (TdP)',
+    shortLabel: 'TdP',
+    shockable: true,
+    pulseless: true,
+    defaultHr: 225,
+    description: 'QT 연장·약물 독성 등으로 QRS 축이 리본처럼 기저선을 감고 꼬이며 진폭이 커졌다 작아지는 치명적 다형성 심실빈맥 (제세동 + 황산마그네슘)',
+    descriptionEn: 'Polymorphic VT whose QRS axis twists ribbon-like around baseline in waxing-and-waning spindles (shockable + IV magnesium)',
+  },
+  FINE_VFIB: {
+    id: 'FINE_VFIB',
+    nameKo: '미세 심실세동 (Fine V-Fib)',
+    nameEn: 'Fine Ventricular Fibrillation',
+    shortLabel: 'FINE VF',
+    shockable: true,
+    pulseless: true,
+    defaultHr: 0,
+    description: '진폭이 매우 작아 무수축 평탄선으로 오인하기 쉬운 불규칙 심실세동 (유도·게인 확인 후 즉시 제세동)',
+    descriptionEn: 'Low-amplitude chaotic ventricular quivering easily mistaken for asystole (verify leads/gain — shockable)',
+  },
+  AGONAL: {
+    id: 'AGONAL',
+    nameKo: '임종 리듬 (Agonal Rhythm)',
+    nameEn: 'Agonal (Dying Heart) Rhythm',
+    shortLabel: 'AGONAL',
+    shockable: false,
+    pulseless: true,
+    defaultHr: 22,
+    description: '심정지 말기에 극도로 느리고 넓으며 진폭이 점점 줄어드는 심실 탈출파가 나타나다 무수축으로 소멸하는 임종 파형',
+    descriptionEn: 'Terminal progressively slowing, widening, fading ventricular complexes deteriorating into asystole (non-shockable)',
+  },
+  AFLUTTER: {
+    id: 'AFLUTTER',
+    nameKo: '심방조동 (Atrial Flutter · 톱니파)',
+    nameEn: 'Atrial Flutter (Sawtooth)',
+    shortLabel: 'A-FLUT',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 150,
+    description: '분당 약 300회의 규칙적인 톱니 모양 F파가 기저선을 채우며 2:1~4:1 비율로 심실에 전도되는 부정맥',
+    descriptionEn: 'Continuous ~300/min sawtooth atrial F-waves conducted to the ventricles at regular 2:1–4:1 ratios',
+  },
+  AV_BLOCK_2_M1: {
+    id: 'AV_BLOCK_2_M1',
+    nameKo: '2도 방실차단 Mobitz I (Wenckebach)',
+    nameEn: '2nd Degree AV Block (Wenckebach)',
+    shortLabel: '2° AVB-I',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 58,
+    description: 'P-R 간격이 박동마다 점점 길어지다 QRS가 한 번씩 탈락하는 주기적 군집 박동 (Wenckebach)',
+    descriptionEn: 'Progressive PR-interval prolongation culminating in a dropped QRS beat, then cycle reset (Mobitz I)',
+  },
+  AV_BLOCK_2_M2: {
+    id: 'AV_BLOCK_2_M2',
+    nameKo: '2도 방실차단 Mobitz II',
+    nameEn: '2nd Degree AV Block (Mobitz II)',
+    shortLabel: '2° AVB-II',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 48,
+    description: '일정한 P-R 간격에서 예고 없이 갑자기 QRS가 탈락하는 위험 서맥 (3도 완전 방실차단 진행 고위험)',
+    descriptionEn: 'Constant PR intervals with sudden unexpected dropped QRS complexes (high risk of complete heart block)',
+  },
+  ELECTRICAL_ALTERNANS: {
+    id: 'ELECTRICAL_ALTERNANS',
+    nameKo: '전기적 교대 (심낭압전 · Alternans)',
+    nameEn: 'Electrical Alternans (Tamponade)',
+    shortLabel: 'ALT-QRS',
+    shockable: false,
+    pulseless: false,
+    defaultHr: 132,
+    description: '심낭 삼출액 속에서 심장이 흔들리며 QRS 진폭이 박동마다 크고 작게 교대하고, 흡기 시 혈압이 크게 떨어지는 기이맥을 동반',
+    descriptionEn: 'Beat-to-beat alternating tall/small QRS complexes from a swinging heart in cardiac tamponade, paired with pulsus paradoxus',
+  },
 };
+
+export type Etco2Pattern = 'normal' | 'shark_fin' | 'esophageal' | 'rosc_surge';
+export type RespPattern = 'normal' | 'cheyne_stokes' | 'kussmaul' | 'agonal_gasp';
+export type AbpDamping = 'normal' | 'overdamped' | 'underdamped';
 
 export interface ArtifactState {
   cprActive: boolean;
@@ -190,8 +278,20 @@ export interface ArtifactState {
   spo2SensorOff: boolean;
   motionNoise: number; // 0..1
   adenosinePause?: boolean; // temporary 2.5s pause right after adenosine
-  etco2SharkFin?: boolean; // obstructive shark-fin capnogram (anaphylaxis / asthma / COPD)
+  etco2SharkFin?: boolean; // legacy shorthand for etco2Pattern === 'shark_fin'
+  etco2Pattern?: Etco2Pattern; // capnogram morphology (normal / shark_fin / esophageal / rosc_surge)
+  respPattern?: RespPattern; // respiratory trace pattern (normal / cheyne_stokes / kussmaul / agonal_gasp)
+  abpDamping?: AbpDamping; // arterial line damping (normal / overdamped / underdamped)
   pvcActive?: boolean; // occasional ectopic PVCs overlaid onto sinus rhythm
+  pulsusParadoxus?: boolean; // exaggerated inspiratory ABP/Pleth drop (tamponade / severe asthma)
+  seizureTremor?: boolean; // rhythmic tremor/shivering pseudo-VT ECG artifact with normal pulse
+  pacingNoCapture?: boolean; // transcutaneous pacer spikes failing to capture ventricles
+  syncCardioversion?: boolean; // SYNC mode: R-wave markers on ECG + synchronized cardioversion shock
+}
+
+export function resolveEtco2Pattern(artifacts: ArtifactState): Etco2Pattern {
+  if (artifacts.etco2Pattern) return artifacts.etco2Pattern;
+  return artifacts.etco2SharkFin ? 'shark_fin' : 'normal';
 }
 
 export type DiscreteEventType =
@@ -545,7 +645,8 @@ export interface EvaluatedVitals {
   perfusionIndex: number;
   pulseless: boolean;
   artifacts: ArtifactState;
-  shockElapsedSec: number | null; // seconds since most recent shock, if < 3.0s
+  shockElapsedSec: number | null; // seconds since most recent shock, if < 4.5s
+  shockPauseSec: number; // electrical stunning pause duration (1.9s arrest defib vs 0.65s sync cardioversion)
   shockEnergyJ: number | null;
   chargingProgress: number | null; // 0..1 while DEFIB_CHARGE active
   chargingEnergyJ: number | null;

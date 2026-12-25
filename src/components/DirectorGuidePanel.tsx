@@ -16,6 +16,7 @@ import {
   RHYTHM_CATALOG,
   Scenario,
   getScenarioDuration,
+  resolveEtco2Pattern,
 } from '../types/vital';
 import { getStageSpans } from '../engine/scenarioEvaluator';
 import {
@@ -377,8 +378,42 @@ export const DirectorGuidePanel: React.FC<DirectorGuidePanelProps> = ({
                       {sp.stage.artifacts.ecgLeadOff && (
                         <span className="pill-info">{t.guide.leadOffPill}</span>
                       )}
-                      {sp.stage.artifacts.etco2SharkFin && (
+                      {resolveEtco2Pattern(sp.stage.artifacts) === 'shark_fin' && (
                         <span className="pill-warn">{t.guide.sharkFinPill}</span>
+                      )}
+                      {resolveEtco2Pattern(sp.stage.artifacts) === 'esophageal' && (
+                        <span className="pill-warn">{t.guide.esophagealPill}</span>
+                      )}
+                      {resolveEtco2Pattern(sp.stage.artifacts) === 'rosc_surge' && (
+                        <span className="pill-info">{t.guide.roscSurgePill}</span>
+                      )}
+                      {sp.stage.artifacts.respPattern === 'cheyne_stokes' && (
+                        <span className="pill-warn">{t.guide.cheyneStokesPill}</span>
+                      )}
+                      {sp.stage.artifacts.respPattern === 'kussmaul' && (
+                        <span className="pill-warn">{t.guide.kussmaulPill}</span>
+                      )}
+                      {sp.stage.artifacts.respPattern === 'agonal_gasp' && (
+                        <span className="pill-warn">{t.guide.agonalGaspPill}</span>
+                      )}
+                      {sp.stage.artifacts.abpDamping === 'overdamped' && (
+                        <span className="pill-info">{t.guide.overdampedPill}</span>
+                      )}
+                      {sp.stage.artifacts.abpDamping === 'underdamped' && (
+                        <span className="pill-info">{t.guide.underdampedPill}</span>
+                      )}
+                      {(sp.stage.artifacts.pulsusParadoxus ||
+                        v.rhythm === 'ELECTRICAL_ALTERNANS') && (
+                        <span className="pill-warn">{t.guide.pulsusParadoxusPill}</span>
+                      )}
+                      {sp.stage.artifacts.seizureTremor && (
+                        <span className="pill-warn">{t.guide.seizureTremorPill}</span>
+                      )}
+                      {sp.stage.artifacts.pacingNoCapture && (
+                        <span className="pill-warn">{t.guide.pacingNoCapturePill}</span>
+                      )}
+                      {sp.stage.artifacts.syncCardioversion && (
+                        <span className="pill-info">{t.guide.syncModePill}</span>
                       )}
                       {sp.stage.artifacts.pvcActive && v.rhythm !== 'PVC' && (
                         <span className="pill-info">{t.guide.pvcPill}</span>
